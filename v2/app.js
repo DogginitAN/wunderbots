@@ -77,7 +77,7 @@ async function aside(q) {
   const me = dir.run, a = { t: 'say', who: 'nova', mood: 'thinking', line: 'Hands up! Somebody has a question. ' + q }; dir.ahead = new Map(); voice.prepBeat(a); const s = write(sampler, asidePrompt(q, ep.title, storySoFar(ep)), { aside: true, ask: { q, aside: { title: ep.title, story: storySoFar(ep) } } });
   await dir.ready(a, me, filler); if (dir.run !== me || now !== ep) return s.cancel();
   await dir.speak(a, () => dir.stageIt(a)); if (dir.run !== me || now !== ep) return s.cancel();
-  const how = await dir.play(s, { filler, onBeat: () => {} }); if (how === 'stopped' || now !== ep) return s.cancel();
+  const how = await dir.play(s, { filler, aside: true, onBeat: () => {} }); if (how === 'stopped' || now !== ep) return s.cancel();
   stage.hideBoard(); if (how === 'failed') { const b = { t: 'say', who: 'pip', mood: 'shy', line: 'I do not know that one yet. Let us ask again later.' }; await dir.speak(b, () => dir.stageIt(b)); if (now !== ep) return; }
   perform(ep, at);
 }

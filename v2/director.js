@@ -12,10 +12,16 @@ class Director {
     if (j && j.live && j.began) { const k = this.voice.progress(j), p = this.stage.cast.get(j.who); if (p) { p.talk = 1; p.viseme = j.shut ? 0 : Voice.mouth(j.text, k); } this.ui.progress(k); }
   }
   // Record the next dozen beats, no more, so leaving early does not waste credits.
-  prepAhead() { if (this.script) for (const B = this.script.beats; this.prepped < B.length && this.prepped < (this.i || 0) + 12; this.prepped++) this.voice.prepBeat(B[this.prepped]); }
+  // Who speaks is settled here, before recording, so the line that is recorded is always the line that is played.
+  prepAhead() { if (this.script) for (const B = this.script.beats; this.prepped < B.length && this.prepped < (this.i || 0) + 12; this.prepped++) { const b = B[this.prepped]; if (b.t === 'guest') this.know(b); else if (b.who === 'guest' && !this.guestBeat) b.who = 'nova'; this.voice.prepBeat(b); } }
+  know(b) { this.guestBeat = b; this.voice.guest = b.voice; }
+  // The guest walks on, the first time or again after a ride.
+  enter() { const s = this.stage, p = s.addActor(guestSpec(this.guestBeat), s.W / 2 + 220); p.y = p.ty; p.mood = 'happy'; s.layout(); this.ui.named('guest', p.name); this.met = true; }
+  // After a ride the guest only comes along if the script gives it something to say there.
+  comesAlong(script, i) { if (!this.met) return false; for (const b of script.beats.slice(i + 1)) { if (b.t === 'go' || b.t === 'guest') return false; if (b.who === 'guest') return true; } return false; }
   hold(on) { this.held = on; this.voice.hold(on); }
   stop() { this.run++; this.script = null; this.voice.studio.forget(); this.held = false; this.voice.hold(false); this.voice.stop(); this.speaking = null; this.ahead = new Map(); this.timers.splice(0).forEach(t => t.r()); }
-  line(b) { if (b.t !== 'go' && !this.stage.cast.get(b.who)) b.who = 'nova'; let j = this.ahead.get(b); if (!j) { j = this.voice.queue(b.who, b.line); this.ahead.set(b, j); } return j; }
+  line(b) { let j = this.ahead.get(b); if (!j) { j = this.voice.queue(b.who, b.line); this.ahead.set(b, j); } return j; }
   async speak(b, onStart) {
     if (!b.line) { onStart && onStart(); return; }
     const me = this.run, j = this.line(b); await j.started; if (me !== this.run) return;
@@ -26,8 +32,8 @@ class Director {
   async ready(b, me, filler) { const t = performance.now(); for (let k = 0; this.voice.waiting(b) && me === this.run && performance.now() - t < 15000; k++) await filler(k); }
   // Look one line ahead so talk flows without gaps; stop at anything that breaks the scene.
   peek(script, i) { const n = script.beats[i + 1], c = script.beats[i]; if (n && n.t === 'say' && n.line && (c.t === 'say' || c.t === 'draw')) this.line(n); }
-  async play(script, { from = 0, onBeat, filler } = {}) {
-    const me = ++this.run; this.ahead = new Map(); this.i = from; this.prepped = from; const cast = script.beats.find(b => b.t === 'guest'); if (cast) this.voice.guest = cast.voice; this.script = script;
+  async play(script, { from = 0, onBeat, filler, aside } = {}) {
+    const me = ++this.run; this.ahead = new Map(); this.i = from; this.prepped = from; const g = script.beats.findIndex(b => b.t === 'guest'); if (!aside) { this.guestBeat = null; this.met = g >= 0 && g < from; } if (g >= 0) this.know(script.beats[g]); this.script = script;
     for (let i = from; ; i++) {
       if (filler && i >= script.beats.length && !script.done) { let k = 0; while (i >= script.beats.length && !script.done && me === this.run) { await filler(k++); } }
       const b = await script.at(i); if (me !== this.run) return 'stopped'; if (!b) return script.err && i < 3 ? 'failed' : 'over'; this.i = i; this.prepAhead(); if (filler) await this.ready(b, me, filler); if (me !== this.run) return 'stopped';
@@ -37,15 +43,16 @@ class Director {
   async beat(b, script, i, me) {
     const s = this.stage, gone = () => me !== this.run;
     if (b.t === 'meta') { this.ui.title(b); return; }
-    if (b.t === 'guest') { const p = s.addActor(guestSpec(b), s.W / 2 + 220); p.y = p.ty; p.mood = 'happy'; s.layout(); this.ui.named('guest', p.name); this.sound.play('whoosh'); await this.wait(.7); return; }
+    if (b.t === 'guest') { this.know(b); this.enter(); this.sound.play('whoosh'); await this.wait(.7); return; }
+    if (b.who === 'guest' && b.t !== 'go' && this.guestBeat && !s.cast.get('guest')) { this.enter(); await this.wait(.5); if (gone()) return; }
     if (b.t === 'say') { this.line(b); this.peek(script, i); if (s.board && s.board.stale) { s.hideBoard(); } else if (s.board) s.board.stale = true; await this.speak(b, () => this.stageIt(b)); if (gone()) return; await this.wait(.12); return; }
     if (b.t === 'draw') { this.line(b); this.peek(script, i); await this.speak(b, () => { this.sound.play('whoosh'); s.showBoard(b.pic); this.stageIt({ ...b, act: b.act || 'point' }); }); if (gone()) return; await this.wait(1.6); return; }
     if (b.t === 'go') {
       s.hideBoard(); this.sound.play('whoosh'); s.irisTo = 0; await this.wait(.5); if (gone()) return;
-      const g = s.cast.get('guest'), stay = b.who === 'guest'; if (!stay) s.dropGuest(); else g.g.style.display = 'none';
+      const g = s.cast.get('guest'), stay = b.who === 'guest'; if (!stay) s.dropGuest(); else if (g) g.g.style.display = 'none';
       s.startRide(b.by); s.irisTo = 1; for (const id of ['nova', 'bolt', 'pip']) s.cast.get(id).mood = 'excited';
       const t0 = this.wait(3.1); await this.speak(b, () => { const p = s.cast.get(b.who); if (p) p.mood = b.mood; }); await t0; if (gone()) return;
-      s.irisTo = 0; await this.wait(.5); if (gone()) return; s.dropGuest(); s.endRide(); s.setPlace(b.to, b.scenery); s.camTo = { x: 0, y: 0, z: 1 }; for (const id of ['nova', 'bolt', 'pip']) { const p = s.cast.get(id); p.mood = 'happy'; } this.sound.music(1, PLACES[b.to].key); s.irisTo = 1; s.cast.get('bolt').act('jump'); await this.wait(.6); return;
+      s.irisTo = 0; await this.wait(.5); if (gone()) return; s.dropGuest(); s.endRide(); s.setPlace(b.to, b.scenery); if (this.comesAlong(script, i)) this.enter(); s.camTo = { x: 0, y: 0, z: 1 }; for (const id of ['nova', 'bolt', 'pip']) { const p = s.cast.get(id); p.mood = 'happy'; } this.sound.music(1, PLACES[b.to].key); s.irisTo = 1; s.cast.get('bolt').act('jump'); await this.wait(.6); return;
     }
     if (b.t === 'ask') {
       s.hideBoard(); s.asking = true; for (const w of s.bits) if (w.kind === 'word') w.life = Math.min(w.life, w.t + .2); s.layout(); await this.speak(b, () => { this.stageIt(b); s.camTo = { x: 0, y: 0, z: 1 }; }); if (gone()) return;

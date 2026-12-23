@@ -49,7 +49,7 @@ class Studio {
   }
   async recordDirect(job) {
     try {
-      const r = await this.direct(job.voice, job.text, job.tone), b = new Blob([Uint8Array.from(atob(r.audio), c => c.charCodeAt(0))], { type: 'audio/mpeg' }), last = (r.words || []).at(-1), secs = r.secs || last && last.end || 2;
+      const go = () => this.direct(job.voice, job.text, job.tone), r = await go().catch(async e => { if (NO.includes(e && e.code)) throw e; await new Promise(f => setTimeout(f, 700)); return go(); }), b = new Blob([Uint8Array.from(atob(r.audio), c => c.charCodeAt(0))], { type: 'audio/mpeg' }), last = (r.words || []).at(-1), secs = r.secs || last && last.end || 2;
       const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); this.made++; keep(id, b); job.done({ url: URL.createObjectURL(b), secs, marks: marksOf(job.text, r.words, secs), id, flow: 'website' });
     } catch (e) { this.fail(e); job.done(null); }
   }

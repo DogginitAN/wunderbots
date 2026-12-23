@@ -10,7 +10,10 @@ class Voice {
     t.onPosition(({ ms }) => { for (const j of this.jobs.values()) if (j.live) { j.ms = ms; j.at = performance.now(); } });
   }
   // iPads only let sound start from a tap, and only for a player that has already played once, so one player is reused for every clip.
-  unlock() { if (this.open || this.clip) return; this.el.src = SILENCE; const p = this.el.play(); if (p) p.then(() => { this.open = true; }, () => {}); }
+  unlock() {
+    if (!this.spoke && window.speechSynthesis) { this.spoke = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} } // the device's own voice also needs one go inside a tap
+    if (this.open || this.clip) return; this.el.src = SILENCE; const p = this.el.play(); if (p) p.then(() => { this.open = true; }, () => {});
+  }
   key(who, text) { return (who === 'guest' ? this.guest : who) + '|' + this.clean(text); }
   // Have a line recorded ahead of time.
   prep(who, text, mood, how) { if (text) { const t = this.clean(text); this.studio.ask(who === 'guest' ? this.guest : who, t, HOW[how] || TONE[mood] || TONE.happy); } }
@@ -23,6 +26,7 @@ class Voice {
     j.started = new Promise(r => j.go = () => { if (!j.began) { j.began = performance.now(); r(); } }); j.done = new Promise(r => j.end = v => { j.live = false; this.jobs.delete(j.id); j.go(); r(v); });
     this.jobs.set(j.id, j);
     if (!text) { j.end('ok'); return j; }
+    if (!this.studio.get(this.key(who, text))) this.prep(who, text); // never planned for, so record it now rather than go quiet
     const clip = this.studio.get(this.key(who, text)), prev = this.last; this.last = j; j.kind = clip ? 'clip' : 'live';
     if (!clip && !(prev && prev.kind === 'clip' && this.jobs.has(prev.id))) this.live(j);
     else (prev ? prev.done : Promise.resolve()).then(async () => {
