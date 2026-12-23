@@ -201,7 +201,7 @@ $('mic').onclick = () => { if (rec) { rec.stop(); return; } quietly(); wake(); i
 // On our own website the question is recorded and turned into words by ElevenLabs, because Safari's own dictation does not work from a Home Screen icon.
 let hears = false; if (SITE) SITE.hello.then(h => { hears = !!h.voices && !!(navigator.mediaDevices && window.MediaRecorder); });
 async function hear() {
-  const where = body.dataset.view, r = rec = SITE.listen(); $('mic').classList.add('on'); $('note').textContent = 'I am listening...'; for (const p of stage.cast.values()) p.mood = 'surprised';
+  sound.ears = true; sound.loud(false); const where = body.dataset.view, r = rec = SITE.listen(); r.words.catch(() => {}).then(() => { sound.ears = false; sound.loud(true); }); $('mic').classList.add('on'); $('note').textContent = 'I am listening...'; for (const p of stage.cast.values()) p.mood = 'surprised';
   let words; try { words = await r.words; } catch (e) { words = undefined; } rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (body.dataset.view !== where) return;
   if (words === null) { note('The microphone is off. Tap the box and type, or ask a grown-up to allow the microphone.', 'ears'); return; }
   if (words && words.length > 2) { $('q').value = words; $('note').textContent = ''; return submit(words); }
@@ -219,8 +219,13 @@ $('retell').onclick = () => { wake(); readEnd(); };
 $('q').addEventListener('focus', quietly);
 for (const [id, way] of [['less', -1], ['more', 1]]) $(id).onclick = () => { browsing = true; const s = $('shelf'); s.scrollBy({ left: way * Math.max(200, s.clientWidth * .7), behavior: stage.calm ? 'auto' : 'smooth' }); };
 const edges = () => { const s = $('shelf'); $('less').hidden = s.scrollLeft < 30; $('more').hidden = s.scrollLeft + s.clientWidth > s.scrollWidth - 30; }; $('shelf').addEventListener('scroll', edges, { passive: true });
-// Sound needs one touch before it may start. The first touch that is not on a button gets a hello.
-let met = false; addEventListener('pointerdown', e => { if (met) return; met = true; if (body.dataset.view !== 'home' || e.target.closest('button,input,dialog')) return; e.stopPropagation(); wake(); tell([['nova', 'Hello! What do you want to know? Tap the red microphone and ask me! Or tap a picture to watch a story.', $('mic')]]); const p = stage.cast.get('nova'); p.act('wave'); }, true);
+// Sound needs one touch before it may start, and iPads only count it once the finger lifts, so every lift tries until sound is allowed.
+// The first touch that is not on a button gets a hello, and so does the first one after she has been away for a while.
+let met = false; addEventListener('pointerdown', e => { if (!met && body.dataset.view === 'home' && !e.target.closest('button,input,dialog')) e.stopPropagation(); }, true);
+for (const lift of ['touchend', 'click']) addEventListener(lift, e => {
+  wake(); if (met) return; met = true; if (body.dataset.view !== 'home' || e.target.closest('button,input,dialog')) return;
+  tell([['nova', 'Hello! What do you want to know? Tap the red microphone and ask me! Or tap a picture to watch a story.', $('mic')]]).then(() => { if (!voice.open) met = false; }); const p = stage.cast.get('nova'); p.act('wave');
+}, { capture: true, passive: true });
  $('shut').onclick = () => { voice.stop(); $('sheet').close(); };
 
 // ---- tickles on the home screen
@@ -229,7 +234,7 @@ $('stage').addEventListener('pointerdown', e => { wake(); const g = e.target.clo
 $('stage').addEventListener('pointermove', e => { if (body.dataset.view !== 'home') return; const x = (e.clientX / innerWidth - .5) * 2; for (const p of stage.cast.values()) p.look = [clamp(x * 1.6 - p.x / 420, -1, 1), clamp((e.clientY / innerHeight - .45) * 1.6, -1, 1)]; });
 
 // Opened again after a while: back to the start of the shelf, with whatever other devices have added since.
-let away = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); return; } if (Date.now() - away < 30000) return; if (body.dataset.view === 'home') toStart(); if (SITE && Date.now() - away > 600000) SITE.refresh(); });
+let away = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); return; } if (Date.now() - away < 30000) return; if (body.dataset.view === 'home') { toStart(); met = false; } if (SITE && Date.now() - away > 600000) SITE.refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && body.dataset.view === 'show' && !dir.held) $('pause').click(); });
 const ro = new ResizeObserver(() => { stage.fit(); settle(); edges(); }); ro.observe($('stage'));
 let last = performance.now(), idle = 3;
