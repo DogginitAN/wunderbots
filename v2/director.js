@@ -5,13 +5,16 @@ class Director {
   timers = [];
   tick(dt) {
     if (this.held) return;
+    this.prepAhead();
     this.timers = this.timers.filter(t => (t.left -= dt) > 0 ? true : (t.r(), false));
     const j = this.speaking;
     for (const p of this.stage.cast.values()) p.talk = 0;
-    if (j && j.live && j.began) { const k = this.voice.progress(j), p = this.stage.cast.get(j.who); if (p) { p.talk = 1; p.viseme = Voice.mouth(j.text, k); } this.ui.progress(k); }
+    if (j && j.live && j.began) { const k = this.voice.progress(j), p = this.stage.cast.get(j.who); if (p) { p.talk = 1; p.viseme = j.shut ? 0 : Voice.mouth(j.text, k); } this.ui.progress(k); }
   }
+  // Record the next dozen beats, no more, so leaving early does not waste credits.
+  prepAhead() { if (this.script) for (const B = this.script.beats; this.prepped < B.length && this.prepped < (this.i || 0) + 12; this.prepped++) this.voice.prepBeat(B[this.prepped]); }
   hold(on) { this.held = on; this.voice.hold(on); }
-  stop() { this.run++; this.held = false; this.voice.hold(false); this.voice.stop(); this.speaking = null; this.ahead = new Map(); this.timers.splice(0).forEach(t => t.r()); }
+  stop() { this.run++; this.script = null; this.voice.studio.forget(); this.held = false; this.voice.hold(false); this.voice.stop(); this.speaking = null; this.ahead = new Map(); this.timers.splice(0).forEach(t => t.r()); }
   line(b) { if (b.t !== 'go' && !this.stage.cast.get(b.who)) b.who = 'nova'; let j = this.ahead.get(b); if (!j) { j = this.voice.queue(b.who, b.line); this.ahead.set(b, j); } return j; }
   async speak(b, onStart) {
     if (!b.line) { onStart && onStart(); return; }
@@ -19,13 +22,15 @@ class Director {
     this.speaking = j; this.ui.caption(b.who, b.line); onStart && onStart(); await j.done; if (this.speaking === j) this.speaking = null; if (me === this.run) this.ui.progress(1);
   }
   stageIt(b) { const s = this.stage, p = s.cast.get(b.who); for (const q of s.cast.values()) if (q !== p) { if (q.mood === 'surprised' || q.mood === 'grumpy' || q.mood === 'worried') q.mood = 'happy'; } if (p) p.mood = b.mood; s.focus(b.who); if (b.act && p) p.act(b.act); if (b.pop) { s.pop(b.pop, b.who); if (!b.sfx) this.sound.play('pop'); s.shakeT = .35; } if (b.sfx) { this.sound.play(b.sfx); if (b.sfx === 'rumble' || b.sfx === 'boom') s.shakeT = .9; } }
+  // Fill the time until a line's recording is ready, for up to about 15 seconds.
+  async ready(b, me, filler) { const t = performance.now(); for (let k = 0; this.voice.waiting(b) && me === this.run && performance.now() - t < 15000; k++) await filler(k); }
   // Look one line ahead so talk flows without gaps; stop at anything that breaks the scene.
   peek(script, i) { const n = script.beats[i + 1], c = script.beats[i]; if (n && n.t === 'say' && n.line && (c.t === 'say' || c.t === 'draw')) this.line(n); }
   async play(script, { from = 0, onBeat, filler } = {}) {
-    const me = ++this.run; this.ahead = new Map(); this.guestReady = !!this.stage.cast.get('guest');
+    const me = ++this.run; this.ahead = new Map(); this.i = from; this.prepped = from; const cast = script.beats.find(b => b.t === 'guest'); if (cast) this.voice.guest = cast.voice; this.script = script;
     for (let i = from; ; i++) {
       if (filler && i >= script.beats.length && !script.done) { let k = 0; while (i >= script.beats.length && !script.done && me === this.run) { await filler(k++); } }
-      const b = await script.at(i); if (me !== this.run) return 'stopped'; if (!b) return script.err && i < 3 ? 'failed' : 'over';
+      const b = await script.at(i); if (me !== this.run) return 'stopped'; if (!b) return script.err && i < 3 ? 'failed' : 'over'; this.i = i; this.prepAhead(); if (filler) await this.ready(b, me, filler); if (me !== this.run) return 'stopped';
       this.i = i; onBeat && onBeat(i, b); const r = await this.beat(b, script, i, me); if (me !== this.run) return 'stopped'; if (r === 'end') return 'end';
     }
   }

@@ -85,6 +85,7 @@ dialog h2{font-size:30px;margin-bottom:8px}dialog h3{font-size:20px;margin:22px 
 #voices b,#saved span{flex:1}
 select{font:16px Andika,sans-serif;height:48px;border-radius:12px;border:2px solid #b9b1c8;padding:0 10px;background:#fff;color:var(--ink)}
 #voices button,#saved button{font:700 16px Andika,sans-serif;background:#e8e2f3;padding:0 18px}
+.swap{display:flex;gap:10px;align-items:center;font-weight:700;min-height:44px}.swap input{flex:none;width:24px;min-width:0;height:24px;accent-color:#7a3de0}
 #saved{list-style:none;margin:0;padding:0}
 #shut{background:var(--ink);color:#fff;padding:0 32px;margin-top:22px}
 @media(max-width:640px){h1{padding-left:0;margin-left:0;-webkit-text-stroke-width:9px;font-size:42px}#grown{margin-left:auto}#hand span{display:none}#hand{padding:0;width:60px}#mic{width:64px;height:64px}#go{height:58px;padding:0 20px;font-size:22px}#choices{gap:10px;padding:84px 12px 0}#choices button{padding:14px 8px}#next button{flex-basis:100%;min-height:68px}#fin{max-height:74%;overflow:auto}}

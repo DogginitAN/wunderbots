@@ -25,8 +25,8 @@ FORMAT
 Output one JSON object per line (JSON Lines). No code fences, no commentary, no blank lines. Each line plays as soon as it arrives. Fields marked ? are optional.
 
 {"t":"meta","title":"2 to 5 words","icon":"one emoji"}
-{"t":"say","who":"bolt","mood":"silly","act?":"fall","pop?":"SPLAT","sfx?":"splat","line":"..."}
-{"t":"guest","name":"Magnus","shape":"mountain","color":"#d8452e","accent":"#ffb02e","hat":"none","wears?":"mustache","lashes?":false}
+{"t":"say","who":"bolt","mood":"silly","how?":"giggles","act?":"fall","pop?":"SPLAT","sfx?":"splat","line":"..."}
+{"t":"guest","name":"Magnus","shape":"mountain","color":"#d8452e","accent":"#ffb02e","hat":"none","wears?":"mustache","lashes?":false,"voice":"loud"}
 {"t":"go","to":"underground","by":"digger","who":"nova","line":"spoken during the ride","scenery?":{"parts":[...]}}
 {"t":"draw","who":"guest","mood":"explaining","line":"spoken while the picture moves","pic":{"bg":"#bfe9f5","parts":[...]}}
 {"t":"ask","who":"pip","line":"a question she can answer from what she just saw","choices":[{"label":"1 to 4 words","icon":"one emoji","ok":true,"reply":"..."},{"label":"...","icon":"...","ok":false,"reply":"..."}]}
@@ -34,8 +34,9 @@ Output one JSON object per line (JSON Lines). No code fences, no commentary, no 
 
 who: nova, bolt, pip, guest. mood: ${MOOD_NAMES.join(', ')}.
 act: ${ACT_NAMES.join(', ')}. pop: one loud word that bursts on screen, max 8 letters. sfx: ${SFX.join(', ')}.
+how: optional on any line, for a special delivery the mood does not give: ${Object.keys(HOW).join(', ')}. Use it a few times an episode.
 to: ${PLACE_NAMES.join(', ')} (body means inside a living body). by: ${RIDE_NAMES.join(', ')}.
-guest shape: ${GUEST_SHAPES.join(', ')}. hat: ${Object.keys(HATS).join(', ')}. wears: glasses, mustache, bowtie. The guest walks on after its line in the script, so put it straight after a "go" and have the guest speak next.
+guest shape: ${GUEST_SHAPES.join(', ')}. hat: ${Object.keys(HATS).join(', ')}. wears: glasses, mustache, bowtie. guest voice: granny (sassy old lady), grandpa (cranky old man), loud (big boisterous man), quirky (nerdy nasal man), bold (daring woman), bubbly (tiny sweet girl), showman (smooth, vain announcer). The guest walks on after its line in the script, so put it straight after a "go" and have the guest speak next.
 
 DRAWING PICTURES
 You draw the pictures yourself on a 400 wide by 300 tall canvas (0,0 is top left). Two or three draws per episode, each the moment something clicks. Make them bold, simple and MOVING: big flat shapes, 8 to 30 parts, bright colours that stand out from bg, back to front order. The motion must show the idea, not decorate it.
@@ -59,12 +60,12 @@ function readBeat(line) {
   let b; line = line.trim().replace(/^```\w*|```$/g, '').replace(/,$/, ''); if (!line.startsWith('{')) return null;
   try { b = JSON.parse(line); } catch (e) { return null; }
   const say = { who: who(b.who), mood: pick(b.mood, MOOD_NAMES, 'happy'), line: str(b.line, 320) };
-  if (ACT_NAMES.includes(b.act)) say.act = b.act; if (SFX.includes(b.sfx)) say.sfx = b.sfx; if (str(b.pop, 14)) say.pop = str(b.pop, 14).toUpperCase();
+  if (HOW[b.how]) say.how = b.how; if (ACT_NAMES.includes(b.act)) say.act = b.act; if (SFX.includes(b.sfx)) say.sfx = b.sfx; if (str(b.pop, 14)) say.pop = str(b.pop, 14).toUpperCase();
   const pic = p => p && typeof p === 'object' && Array.isArray(p.parts) && p.parts.length ? { bg: paint(p.bg, '#bfe9f5'), parts: p.parts.slice(0, 80) } : null;
   switch (b.t) {
     case 'meta': return { t: 'meta', title: str(b.title, 48), icon: icon(b.icon) };
     case 'say': return say.line ? { t: 'say', ...say } : null;
-    case 'guest': return { t: 'guest', name: str(b.name, 24) || 'Guest', shape: b.shape, color: b.color, accent: b.accent, hat: b.hat, wears: b.wears, lashes: b.lashes === true };
+    case 'guest': return { t: 'guest', name: str(b.name, 24) || 'Guest', shape: b.shape, color: b.color, accent: b.accent, hat: b.hat, wears: b.wears, lashes: b.lashes === true, voice: pick(b.voice, GUEST_VOICES, b.lashes === true ? 'bold' : 'loud') };
     case 'go': return { t: 'go', to: pick(b.to, PLACE_NAMES, 'garden'), by: pick(b.by, RIDE_NAMES, 'rocket'), ...say, scenery: pic(b.scenery) };
     case 'draw': { const p = pic(b.pic); return say.line ? p ? { t: 'draw', ...say, pic: p } : { t: 'say', ...say } : null; }
     case 'ask': { const c = (Array.isArray(b.choices) ? b.choices : []).slice(0, 3).map(c => ({ label: str(c && c.label, 40), icon: icon(c && c.icon), ok: !!(c && c.ok === true), reply: str(c && c.reply, 260) })).filter(c => c.label); return say.line && c.length > 1 && c.some(x => x.ok) ? { t: 'ask', ...say, choices: c } : null; }
