@@ -1,4 +1,5 @@
 // The writers' room: the prompt, and a strict reader that turns the AI's stream into beats as they arrive.
+const TOPICS = ['animals', 'space', 'body', 'nature', 'machines', 'food', 'feelings', 'people', 'other']; // which shelf a story belongs on
 const PLACE_NAMES = Object.keys(PLACES), MOOD_NAMES = Object.keys(MOODS), ACT_NAMES = Object.keys(ACT_TIME), RIDE_NAMES = Object.keys(RIDES);
 const SFX = ['boing', 'pop', 'ding', 'whoosh', 'sparkle', 'rumble', 'splat', 'boom', 'uhoh', 'tada'];
 const RULES = `You write and direct "Wunderbots", a funny animated show for a curious 5-year-old, watched on an iPad. She asks a question and three little robots go and find out. Your script is performed live by animated puppets with voices, so everything you write happens on screen.
@@ -25,7 +26,7 @@ WHAT MAKES IT GOOD
 FORMAT
 Output one JSON object per line (JSON Lines). No code fences, no commentary, no blank lines. Each line plays as soon as it arrives. Fields marked ? are optional.
 
-{"t":"meta","title":"2 to 5 words","icon":"one emoji"}
+{"t":"meta","title":"2 to 5 words","icon":"one emoji","topic":"${TOPICS.join('|')}"}
 {"t":"say","who":"bolt","mood":"silly","how?":"giggles","act?":"fall","all?":false,"pop?":"SPLAT","sfx?":"splat","line":"..."}
 {"t":"guest","name":"Duchess","voice":"bold","wears?":"glasses","lashes?":true,"look":{"face":{"x":150,"y":100,"r":20,"gap":31},"back":[{"s":"path","d":"M200 262C292 262 292 168 248 150C234 144 224 160 238 170C262 190 252 230 196 226Z","fill":"#e8862e","ox":200,"oy":250,"move":{"do":"swing","amt":9,"dur":2.4}}],"body":[{"s":"group","leg":1,"x":118,"y":238,"parts":[{"s":"rect","x":-15,"y":0,"w":30,"h":58,"r":14,"fill":"#e8862e"},{"s":"ellipse","x":-4,"y":54,"rx":22,"ry":11,"fill":"#fff3df"}]},{"s":"group","leg":2,"x":182,"y":238,"parts":[{"s":"rect","x":-15,"y":0,"w":30,"h":58,"r":14,"fill":"#e8862e"},{"s":"ellipse","x":4,"y":54,"rx":22,"ry":11,"fill":"#fff3df"}]},{"s":"path","d":"M150 140C214 140 222 268 150 268C78 268 86 140 150 140Z","fill":"#f79a3c"},{"s":"ellipse","x":150,"y":220,"rx":34,"ry":40,"fill":"#fff3df"},{"s":"group","arm":1,"x":100,"y":172,"parts":[{"s":"rect","x":-12,"y":-6,"w":24,"h":66,"r":12,"fill":"#e8862e"},{"s":"circle","x":0,"y":58,"r":15,"fill":"#fff3df"}]},{"s":"group","arm":2,"x":200,"y":172,"parts":[{"s":"rect","x":-12,"y":-6,"w":24,"h":66,"r":12,"fill":"#e8862e"},{"s":"circle","x":0,"y":58,"r":15,"fill":"#fff3df"}]}],"head":[{"s":"path","d":"M82 84L78 4L136 44ZM218 84L222 4L164 44Z","fill":"#f79a3c"},{"s":"path","d":"M92 62L90 26L118 46ZM208 62L210 26L182 46Z","fill":"#ff9db0"},{"s":"ellipse","x":150,"y":104,"rx":84,"ry":68,"fill":"#f79a3c"},{"s":"path","d":"M150 38L141 66H159ZM122 42L118 64L132 64ZM178 42L182 64L168 64Z","fill":"#c9651a"},{"s":"ellipse","x":150,"y":134,"rx":38,"ry":26,"fill":"#fff3df"}],"front":[{"s":"path","d":"M140 117H160L150 128Z","fill":"#e0567a"},{"s":"path","d":"M104 126L50 116M104 136L52 142M196 126L250 116M196 136L248 142","fill":"none","stroke":"#7a4a24","sw":3}]}}
 {"t":"go","to":"underground","by":"digger","who":"nova","line":"spoken during the ride","scenery?":{"parts":[...]}}
@@ -79,7 +80,7 @@ function readBeat(line) {
   if (HOW[b.how]) say.how = b.how; if (ACT_NAMES.includes(b.act)) say.act = b.act; if (b.all === true) say.all = true; if (SFX.includes(b.sfx)) say.sfx = b.sfx; if (str(b.pop, 14)) say.pop = str(b.pop, 14).toUpperCase();
   const pic = p => p && typeof p === 'object' && Array.isArray(p.parts) && p.parts.length ? { bg: paint(p.bg, '#bfe9f5'), parts: p.parts.slice(0, 80) } : null;
   switch (b.t) {
-    case 'meta': return { t: 'meta', title: str(b.title, 48), icon: icon(b.icon) };
+    case 'meta': return { t: 'meta', title: str(b.title, 48), icon: icon(b.icon), topic: pick(b.topic, TOPICS, '') };
     case 'say': return say.line ? { t: 'say', ...say } : null;
     case 'guest': return { t: 'guest', name: str(b.name, 24) || 'Guest', look: look(b.look), shape: b.shape, color: b.color, accent: b.accent, hat: b.hat, wears: b.wears, lashes: b.lashes === true, voice: pick(b.voice, GUEST_VOICES, b.lashes === true ? 'bold' : 'loud') };
     case 'go': return { t: 'go', to: pick(b.to, PLACE_NAMES, 'garden'), by: pick(b.by, RIDE_NAMES, 'rocket'), ...say, scenery: pic(b.scenery) };

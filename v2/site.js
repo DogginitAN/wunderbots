@@ -1,5 +1,5 @@
 // When Wunderbots runs on its own website instead of inside Claude, this stands in for what Claude's page provides:
-// stories come from /api/story, voices from /api/speak, the microphone from /api/hear, and the shelf lives on this device.
+// stories come from /api/story, voices from /api/speak, the microphone from /api/hear, and the shelf lives on this device and in /api/shelf.
 const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() => {
   // The private link is ?for=KEY. It stays in the address so "Add to Home Screen" keeps it.
   let key = new URLSearchParams(location.search).get('for'); try { if (key) localStorage.setItem('wb-key', key); else key = localStorage.getItem('wb-key'); } catch (e) {}
@@ -18,10 +18,54 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
   // Saved stories, kept in this browser
   const open = new Promise(r => { try { const q = indexedDB.open('wunderbots-shelf', 1); q.onupgradeneeded = () => q.result.createObjectStore('stories'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch (e) { r(null); } });
   const act = (mode, f) => open.then(d => new Promise((yes, no) => { if (!d) return no({ code: 'no_storage' }); const t = d.transaction('stories', mode), q = f(t.objectStore('stories')); t.oncomplete = () => yes(q && q.result); t.onerror = t.onabort = () => no({ code: 'no_storage' }); }));
-  let tell = null; const list = async () => { const [keys, vals] = await Promise.all([act('readonly', s => s.getAllKeys()), act('readonly', s => s.getAll())]); if (tell) tell({ docs: keys.map((id, i) => ({ id, data: () => vals[i] })) }); };
-  const shelf = { onSnapshot(f) { tell = f; list().catch(() => {}); }, doc: id => ({
-    set: v => act('readwrite', s => s.put(v, id)).then(list), delete: () => act('readwrite', s => s.delete(id)).then(list),
-    update: async v => { const old = await act('readonly', s => s.get(id)); if (old) await act('readwrite', s => s.put({ ...old, ...v }, id)).then(list); } }) };
+  const local = async () => { try { const [keys, vals] = await Promise.all([act('readonly', s => s.getAllKeys()), act('readonly', s => s.getAll())]); return new Map(keys.map((id, i) => [id, vals[i]])); } catch (e) { return new Map(); } };
+  let tell = null, online = null; const list = async () => { const all = await local(); if (online) for (const c of online.stories) if (!all.has(c.id)) all.set(c.id, { ...c, away: true }); if (tell) tell({ docs: [...all].map(([id, v]) => ({ id, data: () => v })) }); };
+  const shelf = { onSnapshot(f) { tell = f; list().then(sync); }, doc: id => ({
+    set: v => act('readwrite', s => s.put(v, id)).then(list).then(() => { sync(); }),
+    delete: async () => { if (online && online.stories.some(c => c.id === id)) { await call('shelf?id=' + id, { method: 'DELETE' }); online.stories = online.stories.filter(c => c.id !== id); online.gone.push(id); } await act('readwrite', s => s.delete(id)).catch(() => {}); return list(); },
+    update: async v => { const old = await act('readonly', s => s.get(id)); if (old) await act('readwrite', s => s.put({ ...old, ...v }, id)).then(list).then(() => { sync(); }); } }) };
+
+  // The shelf online. Stories made here are copied up, stories made on another device show up here and are fetched when somebody wants to watch.
+  let syncing = null, again = false;
+  function sync() { if (syncing) { again = true; return syncing; } return syncing = (async () => { do { again = false; await syncOnce(); } while (again); })().catch(() => {}).finally(() => { syncing = null; }); }
+  async function syncOnce() {
+    if (!online) { const h = await hello; if (!h.shelf) return; online = await (await call('shelf')).json(); }
+    for (const id of online.gone) await act('readwrite', s => s.delete(id)).catch(() => {}); // removed on another device
+    await list();
+    for (const [id, v] of await local()) {
+      const up = online.stories.find(c => c.id === id); if (up && up.clips > Object.keys(JSON.parse(v.audio || '{}')).length) { await bring(id); await list(); continue; } if (online.gone.includes(id) || up && v.sent === v.audio.length) continue;
+      const sent = await send(id, v, up); if (sent) await act('readwrite', s => s.put({ ...v, sent: v.audio.length }, id));
+    }
+  }
+  // A story goes up as one file of lines and pictures, and its recordings packed end to end. The spoken title travels with the story so it can be heard at once.
+  const b64 = async b => { let s = ''; for (const c of new Uint8Array(await b.arrayBuffer())) s += String.fromCharCode(c); return btoa(s); };
+  // Files already online are never changed, only added to, so a half-finished upload cannot spoil a story.
+  async function send(id, v, up) {
+    const notes = JSON.parse(v.audio || '{}'), had = up ? await fetched(id) : { where: {}, bits: {}, packs: 0 }, where = { ...had.where }, bits = { ...had.bits }, packs = []; let size = 0, fresh = 0;
+    for (const k in notes) {
+      const clip = notes[k][0]; if (where[clip] || bits[clip]) continue; const b = await kept(clip); if (!b) continue; fresh++;
+      if (k === v.titleKey) { bits[clip] = await b64(b); continue; }
+      if (!packs.length || size + b.size > 3.5e6) { packs.push([]); size = 0; } where[clip] = [had.packs + packs.length, size, b.size]; packs.at(-1).push(b); size += b.size;
+    }
+    if (up && !fresh) return true;
+    const put = (q, body) => call('shelf?id=' + id + q, { method: 'PUT', body }), cover = v.cover || coverOf(JSON.parse(v.beats)), count = had.packs + packs.length, clips = Object.keys(where).length + Object.keys(bits).length;
+    for (let i = 0; i < packs.length; i++) await put('&pack=' + (had.packs + i + 1), new Blob(packs[i]));
+    const { sent, ...story } = v, r = await (await put('', JSON.stringify({ ...story, cover, clips, packs: count, where, bits }))).json(); delete full[id];
+    if (r.gone) { online.gone.push(id); await act('readwrite', s => s.delete(id)); await list(); return false; }
+    online.stories = [...online.stories.filter(c => c.id !== id), { id, q: v.q, title: v.title, icon: v.icon, at: v.at, topic: v.topic, cover, clips, packs: count }]; return true;
+  }
+  const full = {}; // stories fetched since the page opened
+  const fetched = id => full[id] = full[id] || (async () => { const s = await (await call('shelf?id=' + id)).json(); for (const c in s.bits) keep(c, new Blob([Uint8Array.from(atob(s.bits[c]), x => x.charCodeAt(0))], { type: 'audio/mpeg' })); return s; })().catch(e => { delete full[id]; throw e; });
+  // Brings one story here from online, ready to play and to keep.
+  async function bring(id) { const { where, bits, packs, clips, ...s } = await fetched(id); await act('readwrite', st => st.put({ ...s, sent: s.audio.length }, id)).catch(() => {}); return s; }
+  // Its recordings, for when this device does not have them: id of a clip to its sound.
+  async function sounds(id) {
+    if (!online || !online.stories.some(c => c.id === id)) return new Map();
+    const s = await fetched(id), packs = await Promise.all(Array.from({ length: s.packs }, (_, i) => call(`shelf?id=${id}&pack=${i + 1}`).then(r => r.arrayBuffer()))), out = new Map();
+    for (const c in s.where) { const [p, at, size] = s.where[c]; out.set(c, new Blob([packs[p - 1].slice(at, at + size)], { type: 'audio/mpeg' })); }
+    for (const c in s.bits) out.set(c, new Blob([Uint8Array.from(atob(s.bits[c]), x => x.charCodeAt(0))], { type: 'audio/mpeg' }));
+    return out;
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   // Listens until she stops talking, then sends the recording to be turned into words. Resolves to the words, or null if the mic is not allowed.
@@ -50,7 +94,7 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
 
   document.body.classList.add('site');
   return {
-    hello, listen,
+    hello, listen, bring, sounds,
     speak: (voice, text, tone) => post('speak', { voice, text, tone }).then(r => r.json()),
     use: async n => { if (n === 'user') return { id: async () => 'me' }; if (n === 'db') return { collection: () => shelf }; if (n === 'sample') { const h = await hello; return h.stories ? sample : null; } return null; },
   };

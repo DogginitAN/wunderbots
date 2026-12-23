@@ -10,7 +10,8 @@ On the website, `site.js` stands in for what Claude's page provides, and `api/` 
 | `api/speak` | ElevenLabs records one line |
 | `api/hear` | ElevenLabs turns a spoken question into text |
 | `api/hello` | Says what is switched on and how many stories are left today |
-| `api/check` | Makes one real story and one recording to prove the keys work: `/api/check?for=WB_KEY` (add `&q=` a question, `&secs=20` to stop sooner, or `&only=voice&voice=nova` to test one voice) |
+| `api/shelf` | Keeps finished stories online, so every device with the link has them |
+| `api/check` | Makes one real story and one recording to prove the keys work: `/api/check?for=WB_KEY` (add `&q=` a question, `&secs=20` to stop sooner, or `&only=voice&voice=nova` to test one voice, or `&only=shelf` to test the online shelf for free) |
 
 Settings (environment variables on the host, never in this repo): `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, and `WB_KEY`, the private part of the link (`/?for=WB_KEY`). Optional: `WB_STORIES_A_DAY` (15), `WB_ASIDES_A_DAY` (40), `WB_TIMEZONE` (UTC), `WB_MODEL`, `WB_EFFORT`.
 
@@ -21,3 +22,7 @@ Try it locally with `npm install` and `node tools/dev.js`. After editing the wri
 How a guest is drawn: the `guest` line of an episode carries `look`, with the layers `back`, `body`, `head` and `front`. Parts marked `arm`, `leg` or `jaw` move when it acts. `writer.js` holds the rules and an example, `puppets.js` brings it to life. The guest without a `look` falls back to a simple shape.
 
 Sound: `audio/` has the title song, four looping tunes and one file with all the effects (the times are in `sound.js`).
+
+Saved stories: a finished story is kept in the browser and copied to a private Vercel Blob store (`lib/store.js`; the store adds `BLOB_READ_WRITE_TOKEN` to the project by itself). Each story is `stories/ID/story.json` plus one or two packs of recordings, and `shelf.json` lists them all. Stories that a device made while offline are copied up the next time it opens the page. Removing a story removes it everywhere. Without a store the site still works and keeps stories on the device only. To try it locally, set `WB_STORE_DIR` to a folder.
+
+Covers: `covers.js` draws a story's guest, in the place it lives, as the picture on its card. The speaker on a card has Nova read the title. That line is recorded once and then kept with the story.

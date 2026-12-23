@@ -59,11 +59,20 @@ input::placeholder{color:#877d99}
 #note:empty{display:none}
 .scroll{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.scroll::-webkit-scrollbar{display:none}
 #shelf{display:flex;gap:14px;width:100%;padding:4px max(20px,calc(50% - 560px)) 10px;scroll-snap-type:x proximity;scroll-padding-left:max(20px,calc(50% - 560px))}
-#shelf button,#next button{background:var(--paper);border-radius:24px;box-shadow:0 6px 0 var(--ink);padding:0;text-align:left;font:700 17px/1.250 Andika,sans-serif;display:flex;align-items:stretch;overflow:hidden}
-#shelf button{flex:0 0 242px;height:98px;scroll-snap-align:start}
-#shelf span,#next span{flex:0 0 82px;display:grid;place-items:center;font-size:44px;background:var(--c)}
-#shelf em,#next em{font-style:normal;padding:8px 14px;align-self:center}
-#shelf small{display:block;font:400 14px/1.200 Andika,sans-serif;color:#0b6875}
+#next button{background:var(--paper);border-radius:24px;box-shadow:0 6px 0 var(--ink);padding:0;text-align:left;font:700 17px/1.250 Andika,sans-serif;display:flex;align-items:stretch;overflow:hidden}
+#next span{flex:0 0 82px;display:grid;place-items:center;font-size:44px;background:var(--c)}
+#next em{font-style:normal;padding:8px 14px;align-self:center}
+.book{position:relative;flex:0 0 200px;scroll-snap-align:start}
+.book>button:first-child{width:100%;height:196px;padding:0;display:flex;flex-direction:column;text-align:left;background:var(--paper);border-radius:10px 22px 22px 10px;overflow:hidden;box-shadow:inset 9px 0 0 rgb(36 26 59/.16),0 6px 0 var(--ink)}
+.book span{position:relative;flex:0 0 135px;display:grid;place-items:center;font-size:76px;line-height:1;background:var(--c);overflow:hidden}
+.book span::after{content:"";position:absolute;inset:0 auto 0 0;width:9px;background:rgb(36 26 59/.2)}
+.book img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:fadein .3s}
+@keyframes fadein{from{opacity:0}}
+.book .go:not(#stage){position:absolute;left:17px;bottom:8px;width:40px;height:40px;padding:9px 7px 9px 10px;border-radius:50%;background:var(--hot);fill:#fff;stroke:#fff}
+.book b{flex:1;display:flex;align-items:center;padding:0 12px 0 20px;font:700 17px/1.200 Andika,sans-serif}
+.say{position:absolute;right:8px;top:77px;width:52px;height:52px;padding:0;display:grid;place-items:center;background:var(--sun);box-shadow:0 4px 0 var(--ink)}
+.say.on{animation:beat2 .5s infinite alternate}
+@keyframes beat2{to{transform:scale(1.14)}}
 #quick{display:none;gap:12px;flex-wrap:wrap;justify-content:center}
 #quick button{background:var(--sun);padding:0 26px;height:64px;font-size:23px;box-shadow:0 6px 0 var(--ink)}
 #never{display:none;background:var(--paper);padding:0 26px;box-shadow:0 5px 0 var(--ink)}

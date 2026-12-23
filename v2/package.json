@@ -2,7 +2,15 @@
   "name": "wunderbots",
   "private": true,
   "type": "module",
-  "engines": { "node": "22.x" },
-  "scripts": { "prompts": "node tools/prompts.js", "check": "node tools/prompts.js --check" },
-  "dependencies": { "@anthropic-ai/sdk": "^1.25.0" }
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "prompts": "node tools/prompts.js",
+    "check": "node tools/prompts.js --check"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@vercel/blob": "^3.0.1"
+  }
 }

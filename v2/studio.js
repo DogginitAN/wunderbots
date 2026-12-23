@@ -99,10 +99,12 @@ class Studio {
   }
   // What to remember about an episode so it replays in the same voices without recording again.
   notes(keys) { const o = {}; for (const k of keys) { const c = this.clips.get(k); if (c && c.id) o[k] = [c.id, c.flow, c.secs, c.marks]; } return o; }
-  async recall(notes) {
+  // far away recordings come from sounds() when there is one, so they are never paid for twice.
+  async recall(notes, sounds) {
     const need = []; for (const k in notes || {}) { if (this.clips.has(k)) continue; const [id, flow, secs, marks] = notes[k]; const n = { k, id, flow, secs, marks }; this.clips.set(k, new Promise(r => n.done = c => { if (c) this.clips.set(k, c); else this.clips.delete(k); r(c); })); need.push(n); }
     const give = (n, b) => n.done(b ? { url: URL.createObjectURL(b), secs: n.secs, marks: n.marks, id: n.id, flow: n.flow } : null), far = [];
     for (const n of need) { const b = await kept(n.id); if (b) give(n, b); else far.push(n); }
+    if (far.length && sounds) { const got = await sounds().catch(() => new Map()); for (const n of far.splice(0)) { const b = got.get(n.id); if (b) { keep(n.id, b); give(n, b); } else far.push(n); } }
     if (this.direct && this.on) { for (const n of far.splice(0)) { const at = n.k.indexOf('|'); this.queue.push({ key: n.k, voice: n.k.slice(0, at), text: n.k.slice(at + 1), tone: 'warmly', done: n.done }); } this.pump(); } // the device threw the recordings away, so make them again
     while (far.length) { const flow = far[0].flow, set = far.filter(n => n.flow === flow).slice(0, 8); for (const n of set) far.splice(far.indexOf(n), 1); if (!this.on) { set.forEach(n => give(n)); continue; }
       try { const got = await this.fetchClips(flow, set.map(n => n.id)); set.forEach((n, i) => { if (got[i]) keep(n.id, got[i]); give(n, got[i]); }); } catch (e) { this.fail(e); set.forEach(n => give(n)); } }

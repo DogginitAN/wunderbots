@@ -25,19 +25,32 @@ for (const id of ['nova', 'bolt', 'pip']) stage.addActor(BOTS[id]);
 function clubhouse(home) {
   dir.stop(); ui.clearChoices(); $('caption').classList.remove('up'); body.classList.remove('held'); stage.titles(false);
   if (stage.ride) stage.endRide(); stage.hideBoard(true); stage.dropGuest(); stage.setPlace('clubhouse'); stage.irisTo = 1; stage.camTo = { x: 0, y: 0, z: 1 };
-  stage.liftTo = home ? (stage.wide ? 128 : 190) : 0; stage.layout(); for (const p of stage.cast.values()) { p.mood = 'happy'; p.look = [0, 0]; }
+  stage.small = 1; stage.liftTo = home ? (stage.wide ? 206 : 190) : 0; if (home) requestAnimationFrame(settle); stage.layout(); for (const p of stage.cast.values()) { p.mood = 'happy'; p.look = [0, 0]; }
+}
+// On the home screen the robots stand just above the question box, however tall the screen is.
+function settle() {
+  if (body.dataset.view !== 'home') return; const k = stage.H / (innerHeight || 1), top = $('form').getBoundingClientRect().top * k + stage.top, under = document.querySelector('h1').getBoundingClientRect().bottom * k + stage.top; if (!(top > 0)) return;
+  stage.liftTo = Math.max(0, FLOOR + 40 - top); stage.small = clamp((top - under - 50) / (stage.wide ? 330 : 292), .6, stage.wide ? 1 : 1.15); stage.layout();
 }
 function goHome() { if (now && now.script && now.script.cancel && !now.script.done) now.script.cancel(); now = null; clubhouse(true); sound.music(0); $('askTitle').textContent = 'What do you want to know?'; view('home'); drawShelf(); }
 
 // ---- playing a story
 async function perform(ep, from = 0) {
   now = ep; view('show'); $('note').textContent = '';
-  const how = await dir.play(ep.script, { from, filler: ep.fresh ? filler : null, onBeat: (i, b) => { ep.i = i; $('hand').hidden = b.t === 'go' || b.t === 'guest' || b.t === 'end' || !sampler; if (b.t === 'meta') { ep.title = b.title; ep.icon = b.icon; } } });
+  const how = await dir.play(ep.script, { from, filler: ep.fresh ? filler : null, onBeat: (i, b) => { ep.i = i; $('hand').hidden = b.t === 'go' || b.t === 'guest' || b.t === 'end' || !sampler; if (b.t === 'meta') { ep.title = b.title; ep.icon = b.icon; ep.topic = b.topic; } if (b.t === 'guest' && ep.fresh) voice.prep('nova', ep.title); } });
   if (how === 'stopped') return;
   if (how === 'failed') return trouble(ep);
   finish(ep);
 }
-function watch(ep) { clubhouse(); voice.studio.newShow(); voice.studio.recall(ep.audio); wake(); sound.music(1, 'clubhouse'); perform({ q: ep.q, audio: ep.audio, title: ep.title, icon: ep.icon, id: ep.id, script: new Script(ep.beats) }); }
+let wanted = null; // the story tapped last, while it is on its way
+async function watch(ep) {
+  wanted = ep; wake();
+  if (ep.away) { // made on another device, so its lines have to come here first
+    $('note').textContent = 'Getting your story...'; let s; try { s = entry(ep.id, await SITE.bring(ep.id)); } catch (e) {} if (wanted !== ep || body.dataset.view !== 'home') return;
+    if (!s) { $('note').textContent = siteTrouble('offline'); return; } ep = s;
+  }
+  clubhouse(); voice.studio.newShow(); voice.studio.recall(ep.audio, SITE && ep.id ? () => SITE.sounds(ep.id) : null); wake(); sound.music(1, 'clubhouse'); perform({ q: ep.q, audio: ep.audio, title: ep.title, icon: ep.icon, id: ep.id, script: new Script(ep.beats) });
+}
 const FILL = [['pip', 'thinking', 'I will pack a snack.', 'nod'], ['bolt', 'silly', 'I bet I already know. It is cheese. The answer is always cheese.', 'dance'], ['nova', 'thinking', 'Let me look at the map.', null], ['bolt', 'excited', 'Watch this! I can stand on my head!', 'flip'], ['pip', 'shy', 'I found a map. It is a drawing of a duck.', 'shrug'], ['nova', 'excited', 'Nearly ready! Boots on, everybody!', 'jump'], ['bolt', 'worried', 'I have put both boots on one foot.', 'fall'], ['pip', 'happy', 'I like waiting. It is like a very slow surprise.', 'wobble']];
 let fillAt = Math.floor(Math.random() * 8);
 async function filler() { const [w, mood, line, act] = FILL[fillAt++ % FILL.length], b = { t: 'say', who: w, mood, line, act }; await dir.speak(b, () => dir.stageIt(b)); await dir.wait(.9); }
@@ -64,9 +77,9 @@ async function finish(ep) {
   const end = [...ep.script.beats].reverse().find(b => b.t === 'end') || {}; $('answer').textContent = end.answer || ''; const n = $('next'); n.textContent = '';
   (end.next || []).forEach((x, i) => n.append(card(x.icon, x.q, '', i + 1, () => ask(x.q)))); $('fin').querySelector('h2').hidden = !(end.next || []).length;
   $('caption').classList.remove('up'); stage.liftTo = stage.wide ? 215 : 260; stage.hideBoard(); stage.layout(); view('fin'); setTimeout(() => { if (body.dataset.view === 'fin') sound.music(1, stage.place); }, 4000);
-  const keys = ep.script.beats.flatMap(b => [b.line, ...(b.choices || []).flatMap(c => [c.label + '?', c.reply])].filter(Boolean).map(l => voice.key(b.who, l))), audio = JSON.stringify(voice.studio.notes(keys));
+  const titleKey = voice.key('nova', ep.title), keys = [titleKey, ...ep.script.beats.flatMap(b => [b.line, ...(b.choices || []).flatMap(c => [c.label + '?', c.reply])].filter(Boolean).map(l => voice.key(b.who, l)))], audio = JSON.stringify(voice.studio.notes(keys));
   if (!ep.fresh && ep.id && shelfRef && saved.some(e => e.id === ep.id) && audio.length > JSON.stringify(ep.audio || {}).length + 9) shelfRef.doc(ep.id).update({ audio }).catch(() => {});
-  if (ep.fresh && !end.cut && shelfRef) { ep.fresh = false; const id = 's' + Date.now(), doc = { q: ep.q, title: ep.title, icon: ep.icon, at: Date.now(), beats: JSON.stringify(ep.script.beats), audio }; ep.id = id; try { await shelfRef.doc(id).set(doc); } catch (e) { console.warn('save failed', e && e.code); } }
+  if (ep.fresh && !end.cut && shelfRef) { ep.fresh = false; const id = 's' + Date.now(), doc = { q: ep.q, title: ep.title, icon: ep.icon, at: Date.now(), topic: ep.topic || '', cover: coverOf(ep.script.beats), beats: JSON.stringify(ep.script.beats), audio, titleKey }; ep.id = id; try { await shelfRef.doc(id).set(doc); } catch (e) { console.warn('save failed', e && e.code); } }
 }
 
 // ---- hand up: ask in the middle of a story
@@ -87,14 +100,41 @@ async function aside(q) {
 // ---- shelf
 function card(ic, text, small, i, fn) { const b = document.createElement('button'), s = document.createElement('span'), e = document.createElement('em'); s.textContent = ic; s.style.setProperty('--c', CARD[i % 5]); e.textContent = text; if (small) { const m = document.createElement('small'); m.textContent = small; e.append(m); } b.append(s, e); b.onclick = fn; return b; }
 const IDEAS = [['🐱', 'Why do cats purr?'], ['🌊', 'Why is the sea salty?'], ['🦴', 'What happened to the dinosaurs?'], ['😴', 'Why do I have to sleep?'], ['🌈', 'Where do rainbows go?'], ['✈️', 'How do planes stay up?'], ['🤧', 'Why do I sneeze?']];
-function drawShelf() { const s = $('shelf'); s.textContent = ''; let i = 0; for (const e of [...saved, ...BUILT_IN]) s.append(card(e.icon, e.title, 'Ready to watch', i++, () => watch(e))); for (const [ic, q] of IDEAS) if (!saved.some(e => e.q === q)) s.append(card(ic, q, '', i++, () => ask(q)));
+// A picture-book cover to tap, with a speaker that reads its title aloud. A story nobody has asked for yet has its icon and a question mark.
+function book(title, i, fn, { story, ic }) {
+  const d = document.createElement('div'), b = document.createElement('button'), art = document.createElement('span'), t = document.createElement('b'), say = document.createElement('button');
+  d.className = 'book' + (story ? '' : ' idea'); art.style.setProperty('--c', CARD[i % 5]); t.textContent = title; b.append(art, t); b.onclick = fn;
+  if (story) { const show = u => { if (u) { const m = new Image(); m.alt = ''; m.src = u; art.prepend(m); } else art.prepend(story.icon); }; covers.of(story.id || 'b' + title.replace(/\W/g, ''), () => story.cover || coverOf(story.beats)).then(show); art.insertAdjacentHTML('beforeend', '<svg class="go" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>'); }
+  else art.textContent = ic;
+  say.className = 'say'; say.setAttribute('aria-label', 'Read aloud: ' + title); say.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/></svg>'; say.onclick = () => readTitle(title, story, say);
+  d.append(b, say); return d;
+}
+let reading = 0;
+async function readTitle(title, story, btn) {
+  const me = ++reading, key = voice.key('nova', title), st = voice.studio; wake(); voice.stop(); dir.ahead = new Map(); document.querySelectorAll('.say.on').forEach(b => b.classList.remove('on')); btn.classList.add('on');
+  try {
+    let e = story; if (e && e.away) try { e = entry(e.id, await SITE.bring(e.id)) || e; } catch (x) {}
+    if (e && e.audio && e.audio[key]) st.recall({ [key]: e.audio[key] }, SITE && e.id ? () => SITE.sounds(e.id) : null);
+    if (me !== reading || body.dataset.view !== 'home') return;
+    await dir.speak({ t: 'say', who: 'nova', mood: 'happy', line: title }); if (body.dataset.view === 'home' && me === reading) ui.hush();
+    const note = st.notes([key]); if (e && e.id && e.audio && !e.audio[key] && note[key] && shelfRef && saved.some(s => s.id === e.id)) shelfRef.doc(e.id).update({ audio: JSON.stringify({ ...e.audio, ...note }), titleKey: key }).catch(() => {}); // recorded once, then it stays with the story
+  } finally { btn.classList.remove('on'); }
+}
+function drawShelf() { const s = $('shelf'), at = s.scrollLeft; s.textContent = ''; let i = 0; for (const e of [...saved, ...BUILT_IN]) s.append(book(e.title, i++, () => watch(e), { story: e })); for (const [ic, q] of IDEAS) if (!saved.some(e => e.q === q)) s.append(book(q, i++, () => ask(q), { ic })); s.scrollLeft = at;
   const l = $('saved'); l.textContent = ''; if (!saved.length) { const li = document.createElement('li'); li.textContent = 'None yet.'; l.append(li); } for (const e of saved) { const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button'); t.textContent = e.title; b.textContent = 'Remove'; b.onclick = () => { if (b.textContent === 'Remove') { b.textContent = 'Really remove?'; return; } shelfRef.doc(e.id).delete().catch(() => { b.textContent = 'Could not remove'; }); }; li.append(t, b); l.append(li); } }
-(async () => { const [db, user] = await Promise.all([use('db'), use('user')]); if (!db || !user) return; try { const id = await user.id(); if (!id) return; shelfRef = db.collection('data/users/' + id); shelfRef.onSnapshot(snap => { saved = snap.docs.map(d => { const v = d.data(); try { return { id: d.id, q: String(v.q), title: String(v.title), icon: icon(v.icon), at: +v.at, audio: notesFrom(v.audio), beats: JSON.parse(v.beats).map(b => readBeat(JSON.stringify(b))).filter(Boolean) }; } catch (e) { return null; } }).filter(Boolean).sort((a, b) => b.at - a.at); drawShelf(); }, () => {}); } catch (e) {} })();
+(async () => { const [db, user] = await Promise.all([use('db'), use('user')]); if (!db || !user) return; try { const id = await user.id(); if (!id) return; shelfRef = db.collection('data/users/' + id); shelfRef.onSnapshot(snap => { saved = snap.docs.map(d => entry(d.id, d.data())).filter(Boolean).sort((a, b) => b.at - a.at); drawShelf(); }, () => {}); } catch (e) {} })();
+// One saved story, checked. One that is still online only has its card: no lines yet, just what its cover needs.
+function entry(id, v) {
+  try {
+    const e = { id, q: String(v.q), title: String(v.title), icon: icon(v.icon), at: +v.at, audio: notesFrom(v.audio) }; if (!v.away) return { ...e, beats: JSON.parse(v.beats).map(b => readBeat(JSON.stringify(b))).filter(Boolean) };
+    const c = v.cover || {}, g = c.guest && readBeat(JSON.stringify(c.guest)); return { ...e, away: true, cover: { guest: g && g.t === 'guest' ? g : null, to: c.to } };
+  } catch (e) { return null; }
+}
 const notesFrom = v => { try { const o = JSON.parse(v || '{}'), r = {}; for (const k in o) { const [id, flow, secs, marks] = o[k]; if (/^[\w-]{6,64}$/.test(id) && /^[\w-]{6,64}$/.test(flow) && Array.isArray(marks)) r[k] = [id, flow, +secs || 2, marks.filter(m => Array.isArray(m) && m.length === 4).map(m => m.map(Number))]; } return r; } catch (e) { return {}; } };
 { const st = voice.studio, box = $('studio'); st.wanted = store.get('studio') !== false; box.checked = st.wanted; let has = null;
   const say = () => { $('studioNote').textContent = has === null ? '' : !has ? 'ElevenLabs is not available here. The two ready-made stories still use your voices.' : !st.wanted ? '' : st.off ? (st.why === 'server_not_connected' ? 'Your ElevenLabs connector is not connected. Check Settings, then Connectors, in Claude.' : ['not_in_manifest', 'not_granted', 'approval_required', 'cancelled', 'consent_required', 'self_only', 'blocked_by_policy'].includes(st.why) ? 'ElevenLabs was not allowed. Reload this page to be asked again, or set the ElevenLabs connector’s tools to always allow in Claude’s settings.' : 'ElevenLabs had trouble (' + st.why + '), so Claude voices took over. It is tried again with the next story.') : 'Nova, Bolt and Pip use your ElevenLabs voices. Each new story spends ElevenLabs credits; replays reuse the recordings.'; };
   box.onchange = () => { st.wanted = box.checked; store.set('studio', box.checked); say(); }; st.onChange = say;
-  if (SITE) { $('byline').textContent = 'Each question becomes a new episode, written and drawn by Claude. Finished stories are saved to the shelf on this device and replay without making anything new.'; const line = $('studioNote'), tell = () => SITE.hello.then(h => { line.textContent = h.code === 'no_key' ? 'This page was opened without its private link, so new stories are off. Open the link you were given.' : h.code ? 'The website is not set up yet (' + h.code + ').' : `${h.stories ? h.left + ' of ' + h.limit + ' new stories left today when this page opened.' : 'The Claude key has not been added yet, so new stories are off.'} ${!h.voices ? 'The ElevenLabs key has not been added yet, so new stories use this device’s own voice.' : st.off ? st.why === 'voice_key' ? 'ElevenLabs did not accept its key, so this device’s own voice took over.' : 'ElevenLabs had trouble (' + st.why + '), so this device’s own voice took over.' : ''}`; }); st.onChange = tell; box.onchange = () => { st.wanted = box.checked; store.set('studio', box.checked); }; tell(); SITE.hello.then(h => { if (h.voices) st.openDirect(SITE.speak); }); }
+  if (SITE) { $('byline').textContent = 'Each question becomes a new episode, written and drawn by Claude. Finished stories are saved online, so they stay safe and play on any device opened with your private link. Watching one again makes nothing new. Removing one here removes it everywhere.'; const line = $('studioNote'), tell = () => SITE.hello.then(h => { line.textContent = h.code === 'no_key' ? 'This page was opened without its private link, so new stories are off. Open the link you were given.' : h.code ? 'The website is not set up yet (' + h.code + ').' : `${h.stories ? h.left + ' of ' + h.limit + ' new stories left today when this page opened.' : 'The Claude key has not been added yet, so new stories are off.'} ${!h.voices ? 'The ElevenLabs key has not been added yet, so new stories use this device’s own voice.' : st.off ? st.why === 'voice_key' ? 'ElevenLabs did not accept its key, so this device’s own voice took over.' : 'ElevenLabs had trouble (' + st.why + '), so this device’s own voice took over.' : ''}`; }); st.onChange = tell; box.onchange = () => { st.wanted = box.checked; store.set('studio', box.checked); }; tell(); SITE.hello.then(h => { if (h.voices) st.openDirect(SITE.speak); }); }
   else use('mcp').then(m => { has = !!m; if (m) st.open(m); say(); }); }
 use('tts').then(t => { voice.setClaude(t); $('voiceNote').textContent = t ? '' : 'Claude voices are not available here, so the robots use this device’s own voices.'; });
 
@@ -129,7 +169,7 @@ $('stage').addEventListener('pointerdown', e => { wake(); const g = e.target.clo
 $('stage').addEventListener('pointermove', e => { if (body.dataset.view !== 'home') return; const x = (e.clientX / innerWidth - .5) * 2; for (const p of stage.cast.values()) p.look = [clamp(x * 1.6 - p.x / 420, -1, 1), clamp((e.clientY / innerHeight - .45) * 1.6, -1, 1)]; });
 
 document.addEventListener('visibilitychange', () => { if (document.hidden && body.dataset.view === 'show' && !dir.held) $('pause').click(); });
-const ro = new ResizeObserver(() => stage.fit()); ro.observe($('stage'));
+const ro = new ResizeObserver(() => { stage.fit(); settle(); }); ro.observe($('stage'));
 let last = performance.now(), idle = 3;
 const frame = t => { const dt = Math.min(.05, (t - last) / 1000); last = t; const frozen = dir.held && (body.dataset.view === 'show' || body.dataset.view === 'hand'); dir.tick(dt); if (!frozen) for (let k = 0, n = dt > .02 ? 2 : 1; k < n; k++) stage.update(dt / n);
   if (body.dataset.view === 'home' && (idle -= dt) < 0) { idle = 3 + Math.random() * 4; const p = [...stage.cast.values()][Math.floor(Math.random() * 3)]; if (p && !p.talk) p.act(['jump', 'wave', 'wobble', 'dance', 'spin', 'nod'][Math.floor(Math.random() * 6)]); }

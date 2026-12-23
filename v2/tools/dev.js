@@ -11,7 +11,7 @@ http.createServer(async (req, res) => {
   try {
     if (api) {
       const mod = await import(new URL(`api/${api[1]}.js`, root)), gone = new AbortController(); res.on('close', () => gone.abort());
-      const body = req.method === 'POST' ? Readable.toWeb(req) : undefined, out = mod[req.method] ? await mod[req.method](new Request(url, { method: req.method, headers: req.headers, body, duplex: 'half', signal: gone.signal })) : new Response(null, { status: 405 });
+      const body = /POST|PUT/.test(req.method) ? Readable.toWeb(req) : undefined, out = mod[req.method] ? await mod[req.method](new Request(url, { method: req.method, headers: req.headers, body, duplex: 'half', signal: gone.signal })) : new Response(null, { status: 405 });
       res.writeHead(out.status, Object.fromEntries(out.headers)); if (out.body) for await (const c of out.body) res.write(c); return res.end();
     }
     const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1); if (file.includes('..')) throw 0;

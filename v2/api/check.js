@@ -1,13 +1,17 @@
 import { POST as story } from './story.js';
 import { POST as speak } from './speak.js';
 import { POST as hear } from './hear.js';
+import * as shelfApi from './shelf.js';
+import { files, changeShelf } from '../lib/store.js';
 
 // A health check for grown-ups: /api/check?for=KEY&q=... makes one real story, records one line and listens back to it.
 // Add &only=voice to leave the story out, and &voice=granny to try another voice. It spends a little credit each time. The other endpoints check the key.
+// Add &only=shelf to save a made-up story online, read it back and remove it again. That one is free.
 // A story still being written after 48 seconds is cut there, so the answer arrives before callers give up. &secs=20 cuts it sooner.
 export async function GET(request) {
   const at = new URL(request.url), key = at.searchParams.get('for') || '', q = at.searchParams.get('q') || 'Why do cats purr?', t0 = Date.now(), most = Math.min(48, +at.searchParams.get('secs') || 48) * 1000;
   const post = (path, body, type = 'application/json') => new Request(new URL('/api/' + path, at), { method: 'POST', headers: { 'content-type': type, 'x-wb-key': key }, body });
+  if (at.searchParams.get('only') === 'shelf') return Response.json(await tryShelf(at, key), { headers: { 'cache-control': 'no-store' } });
   const answer = {};
   const writing = (async () => {
     if (at.searchParams.get('only') === 'voice') return 'skipped';
@@ -23,4 +27,19 @@ export async function GET(request) {
   })().catch(e => ({ code: 'failed', message: e.message }));
   [answer.story, answer.voice] = await Promise.all([writing, talking]);
   return Response.json(answer, { headers: { 'cache-control': 'no-store' } });
+}
+
+async function tryShelf(at, key) {
+  const id = 's0' + Date.now(), t0 = Date.now(), done = [];
+  const call = async (method, more, body) => {
+    const r = await shelfApi[method](new Request(new URL('/api/shelf' + more, at), { method, headers: { 'x-wb-key': key }, body })), got = Buffer.from(await r.arrayBuffer());
+    done.push({ did: method + ' ' + more.replace(id, 'test'), status: r.status, bytes: got.length, at: Date.now() - t0 });
+    return got;
+  };
+  const cards = JSON.parse(await call('GET', '')); if (cards.code) return { ok: false, ...cards, done };
+  const sound = Buffer.from('not really a sound'), sent = await call('PUT', `?id=${id}&pack=1`, sound), saved = await call('PUT', `?id=${id}`, JSON.stringify({ q: 'test', title: 'Test', beats: '[]', clips: 1, packs: 1 }));
+  const again = JSON.parse(await call('GET', '')), back = await call('GET', `?id=${id}&pack=1`), told = await call('GET', `?id=${id}`);
+  await call('DELETE', `?id=${id}`); await changeShelf(x => ({ ...x, gone: x.gone.filter(g => g !== id) }));
+  const after = JSON.parse(await call('GET', '')), left = await files.paths(`stories/${id}/`), has = l => (l.stories || []).some(s => s.id === id);
+  return { ok: has(again) && back.equals(sound) && /"Test"/.test(told) && !has(after) && !left.length, stories: (after.stories || []).length, sent: String(sent), saved: String(saved), done };
 }

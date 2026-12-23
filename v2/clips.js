@@ -85,4 +85,13 @@ const CLIPS = {
   "showman|So nobody was crying because I am handsome?": [1844202,17373,2.79,[[0.06,2.65,0,1.0]]],
   "showman|A superpower! I knew I was wearing this bow tie for a reason.": [1861575,26877,4.38,[[0.06,1.22,0,0.296],[1.48,4.24,0.296,1.0]]],
   "showman|Goodbye! Try not to cry! Actually, you cannot help it!": [1888452,27453,4.48,[[0.06,0.64,0,0.168],[0.91,1.92,0.168,0.46],[2.27,2.9,0.46,0.642],[3.1,4.34,0.642,1.0]]],
+  "nova|The moon is following us": [1915905,13248,2.21,[[0.12,2.06,0,1]]],
+  "nova|Gary the onion": [1929153,10944,1.82,[[0.12,1.67,0,1]]],
+  "nova|Why do cats purr?": [1940097,12384,2.06,[[0.12,1.91,0,1]]],
+  "nova|Why is the sea salty?": [1952481,13248,2.21,[[0.12,2.06,0,1]]],
+  "nova|What happened to the dinosaurs?": [1965729,13824,2.30,[[0.12,2.15,0,1]]],
+  "nova|Why do I have to sleep?": [1979553,11808,1.97,[[0.12,1.82,0,1]]],
+  "nova|Where do rainbows go?": [1991361,11808,1.97,[[0.12,1.82,0,1]]],
+  "nova|How do planes stay up?": [2003169,12384,2.06,[[0.12,1.91,0,1]]],
+  "nova|Why do I sneeze?": [2015553,10944,1.82,[[0.12,1.67,0,1]]],
 };
