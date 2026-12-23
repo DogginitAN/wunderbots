@@ -2,12 +2,14 @@
 const num = (v, d = 0, lo = -2000, hi = 2000) => Number.isFinite(+v) && v !== null && v !== '' ? clamp(+v, lo, hi) : d;
 const paint = (v, d) => typeof v === 'string' && (/^#[0-9a-f]{3,8}$/i.test(v) || v === 'none' || v === 'white' || v === 'black') ? v : d;
 const MOVES = ['spin', 'bob', 'pulse', 'shake', 'rise', 'fall', 'drift', 'grow', 'swing', 'blink', 'orbit', 'slide'];
+const LIMBS = ['arm', 'leg', 'jaw'];
 class Picture {
-  constructor(pic, layer) { this.movers = []; this.count = 0; this.g = el('g', {}, layer); this.t = 0; this.add(Array.isArray(pic && pic.parts) ? pic.parts : [], this.g, 0); }
+  constructor(pic, layer) { this.movers = []; this.limbs = []; this.count = 0; this.g = el('g', {}, layer); this.t = 0; this.add(Array.isArray(pic && pic.parts) ? pic.parts : [], this.g, 0); }
   add(parts, parent, depth) {
     for (const p of parts) {
       if (!p || typeof p !== 'object' || ++this.count > 140 || depth > 3) continue;
-      const g = el('g', {}, parent), x = num(p.x), y = num(p.y);
+      const limb = LIMBS.find(k => p[k]), hold = limb ? el('g', {}, parent) : parent; // a drawn arm, leg or jaw is worked by its puppet
+      const g = el('g', {}, hold), x = num(p.x), y = num(p.y);
       const a = { fill: paint(p.fill, p.s === 'line' ? 'none' : '#ffffff'), opacity: num(p.op, 1, 0, 1) };
       if (p.stroke) { a.stroke = paint(p.stroke, INK); a['stroke-width'] = num(p.sw, 4, 0, 60); a['stroke-linecap'] = 'round'; a['stroke-linejoin'] = 'round'; }
       let cx = x, cy = y, fr = 30;
@@ -23,6 +25,10 @@ class Picture {
         const r = clamp(fr * .5, 5, 46), f = el('g', { transform: `translate(${cx} ${cy})` }, g);
         for (const s of [-1, 1]) { el('circle', { cx: s * r * .55, cy: -r * .2, r: r * .38, fill: '#fff' }, f); el('circle', { cx: s * r * .5, cy: -r * .16, r: r * .2, fill: INK }, f); }
         el('path', { d: p.face === 'sad' ? `M${-r * .4} ${r * .7}Q0 ${r * .3} ${r * .4} ${r * .7}` : `M${-r * .4} ${r * .42}Q0 ${r * .9} ${r * .4} ${r * .42}`, fill: 'none', stroke: INK, 'stroke-width': Math.max(2, r * .12), 'stroke-linecap': 'round' }, f);
+      }
+      if (limb) {
+        let ox = cx, oy = cy; if (p.s !== 'group') try { const b = g.getBBox(); ox = b.x + b.width / 2; oy = b.y + Math.min(8, b.height / 2); } catch (e) {}
+        this.limbs.push({ g: hold, kind: limb, side: p[limb] === 2 || p[limb] === 'right' ? 1 : 0, ox: num(p.ox, ox), oy: num(p.oy, oy) });
       }
       const m = p.move;
       if (m && MOVES.includes(m.do)) this.movers.push({ g, do: m.do, dur: num(m.dur, 2, .2, 60), amt: m.amt === undefined ? null : num(m.amt), dly: num(m.wait, 0, 0, 20), ox: num(p.ox, cx), oy: num(p.oy, cy) });

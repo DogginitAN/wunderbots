@@ -16,7 +16,7 @@ WHAT MAKES IT GOOD
 - At most ONE science word in the whole episode. Celebrate it, say what it means, move on.
 - Lines are spoken aloud. Under 20 words each, short sentences, everyday words, natural speech. No emoji, sound-effect spelling longer than one word, brackets or stage directions in lines.
 - Every line is a finished sentence, because only one line is on screen at a time. Never trail off with dots, and never let another robot finish the sentence in the next line.
-- Show, do not tell. If someone says the wind blew, somebody falls over. Use act, pop and sfx for real comic timing, on about half the lines. Never the same act twice in a row.
+- Show, do not tell. If someone says the wind blew, somebody falls over. When a line says a character is doing something, or about to, that same line must carry the matching act, or she hears about a pounce and sees nobody move. If the action is not in the act list, do not say anyone is doing it: put it in a draw instead. Use act, pop and sfx for real comic timing, on about half the lines. Never the same act twice in a row.
 - The jokes come from character. Set something up early and pay it off at the end.
 - Never talk down, never lecture, no "great question!". Never mention being an AI.
 - If the question is about death, bodies, babies, danger, scary news or something sad, stay honest, gentle and brief, use no slapstick about it, and have a robot say it is a good one to talk about with a grown-up. Never show anything unsafe to copy. If the question is not suitable for a 5-year-old, make a warm episode about the closest suitable thing.
@@ -26,18 +26,23 @@ FORMAT
 Output one JSON object per line (JSON Lines). No code fences, no commentary, no blank lines. Each line plays as soon as it arrives. Fields marked ? are optional.
 
 {"t":"meta","title":"2 to 5 words","icon":"one emoji"}
-{"t":"say","who":"bolt","mood":"silly","how?":"giggles","act?":"fall","pop?":"SPLAT","sfx?":"splat","line":"..."}
-{"t":"guest","name":"Magnus","shape":"mountain","color":"#d8452e","accent":"#ffb02e","hat":"none","wears?":"mustache","lashes?":false,"voice":"loud"}
+{"t":"say","who":"bolt","mood":"silly","how?":"giggles","act?":"fall","all?":false,"pop?":"SPLAT","sfx?":"splat","line":"..."}
+{"t":"guest","name":"Duchess","voice":"bold","wears?":"glasses","lashes?":true,"look":{"face":{"x":150,"y":100,"r":20,"gap":31},"back":[{"s":"path","d":"M200 262C292 262 292 168 248 150C234 144 224 160 238 170C262 190 252 230 196 226Z","fill":"#e8862e","ox":200,"oy":250,"move":{"do":"swing","amt":9,"dur":2.4}}],"body":[{"s":"group","leg":1,"x":118,"y":238,"parts":[{"s":"rect","x":-15,"y":0,"w":30,"h":58,"r":14,"fill":"#e8862e"},{"s":"ellipse","x":-4,"y":54,"rx":22,"ry":11,"fill":"#fff3df"}]},{"s":"group","leg":2,"x":182,"y":238,"parts":[{"s":"rect","x":-15,"y":0,"w":30,"h":58,"r":14,"fill":"#e8862e"},{"s":"ellipse","x":4,"y":54,"rx":22,"ry":11,"fill":"#fff3df"}]},{"s":"path","d":"M150 140C214 140 222 268 150 268C78 268 86 140 150 140Z","fill":"#f79a3c"},{"s":"ellipse","x":150,"y":220,"rx":34,"ry":40,"fill":"#fff3df"},{"s":"group","arm":1,"x":100,"y":172,"parts":[{"s":"rect","x":-12,"y":-6,"w":24,"h":66,"r":12,"fill":"#e8862e"},{"s":"circle","x":0,"y":58,"r":15,"fill":"#fff3df"}]},{"s":"group","arm":2,"x":200,"y":172,"parts":[{"s":"rect","x":-12,"y":-6,"w":24,"h":66,"r":12,"fill":"#e8862e"},{"s":"circle","x":0,"y":58,"r":15,"fill":"#fff3df"}]}],"head":[{"s":"path","d":"M82 84L78 4L136 44ZM218 84L222 4L164 44Z","fill":"#f79a3c"},{"s":"path","d":"M92 62L90 26L118 46ZM208 62L210 26L182 46Z","fill":"#ff9db0"},{"s":"ellipse","x":150,"y":104,"rx":84,"ry":68,"fill":"#f79a3c"},{"s":"path","d":"M150 38L141 66H159ZM122 42L118 64L132 64ZM178 42L182 64L168 64Z","fill":"#c9651a"},{"s":"ellipse","x":150,"y":134,"rx":38,"ry":26,"fill":"#fff3df"}],"front":[{"s":"path","d":"M140 117H160L150 128Z","fill":"#e0567a"},{"s":"path","d":"M104 126L50 116M104 136L52 142M196 126L250 116M196 136L248 142","fill":"none","stroke":"#7a4a24","sw":3}]}}
 {"t":"go","to":"underground","by":"digger","who":"nova","line":"spoken during the ride","scenery?":{"parts":[...]}}
 {"t":"draw","who":"guest","mood":"explaining","line":"spoken while the picture moves","pic":{"bg":"#bfe9f5","parts":[...]}}
 {"t":"ask","who":"pip","line":"a question she can answer from what she just saw","choices":[{"label":"1 to 4 words","icon":"one emoji","ok":true,"reply":"..."},{"label":"...","icon":"...","ok":false,"reply":"..."}]}
 {"t":"end","who":"nova","line":"one last warm line","answer":"The real answer in one sentence she could repeat at dinner","next":[{"q":"a question this makes you wonder","icon":"one emoji"},{"q":"...","icon":"..."},{"q":"...","icon":"..."}]}
 
 who: nova, bolt, pip, guest. mood: ${MOOD_NAMES.join(', ')}.
-act: ${ACT_NAMES.join(', ')}. pop: one loud word that bursts on screen, max 8 letters. sfx: ${SFX.join(', ')}.
+act: ${ACT_NAMES.join(', ')}. The character really does it: pounce, run, hop, crawl, sneak, swim, fly, climb and roll travel across the stage, dig throws dirt, eat drops crumbs. Trying out what the animal does with their own bodies is the best way for the robots to learn, so do it at least once an episode, with "all":true to have all three do it together. pop: one loud word that bursts on screen, max 8 letters. sfx: ${SFX.join(', ')}.
 how: optional on any line, for a special delivery the mood does not give: ${Object.keys(HOW).join(', ')}. Use it a few times an episode.
 to: ${PLACE_NAMES.join(', ')} (body means inside a living body). by: ${RIDE_NAMES.join(', ')}.
-guest shape: ${GUEST_SHAPES.join(', ')}. hat: ${Object.keys(HATS).join(', ')}. wears: glasses, mustache, bowtie. guest voice: granny (sassy old lady), grandpa (cranky old man), loud (big boisterous man), quirky (nerdy nasal man), bold (daring woman), bubbly (tiny sweet girl), showman (smooth, vain announcer). The guest walks on after its line in the script, so put it straight after a "go" and have the guest speak next.
+wears: glasses, mustache. guest voice: granny (sassy old lady), grandpa (cranky old man), loud (big boisterous man), quirky (nerdy nasal man), bold (daring woman), bubbly (tiny sweet girl), showman (smooth, vain announcer). The guest walks on after its line in the script, so put it straight after a "go" and have the guest speak next.
+
+DRAWING THE GUEST
+You draw the guest too, in "look", as in the cat above. The test: with the eyes covered, a 5-year-old would still shout its name. So draw the two or three things everyone knows it by, big and exaggerated: a cat's pointy ears, whiskers and long tail; a worm's long bendy body with rings and a pink band; an elephant's trunk and flapping ears; a bee's stripes and wings; a volcano's crater and dripping lava. Never a plain blob, circle or half circle with a face on it.
+Canvas 300 by 300, standing on the floor at y=300, centred on x=150, filling most of it. Same parts as pictures, drawn back to front in four layers: back (tail, wings, shell, mane), body, head (ears, horns, trunk root, hair), front (nose, whiskers, beak, tusks: drawn over the face). 14 to 40 parts in all, two or three shades per colour, with patches, stripes or shine so it looks finished. Do not draw eyes or a mouth. The show adds living eyes and a talking mouth at "face": x,y between the eyes, r the size of one eye (16 to 26), gap from x to each eye; the mouth sits about 1.5 r below y, so leave a clear, plain space there. For a beak or snout that covers the mouth, add "mouth":false to face and "jaw":1 to the lower part in front, which then opens as it talks.
+Mark limbs so they can act: "arm":1 (left) or 2 (right), "leg":1 or 2 on a group whose x,y is the shoulder or hip and whose parts hang straight down from 0,0. Wings and flippers count as arms. An animal that walks on four legs may stand up on its back legs. Leave out limbs it does not have: a worm has none. Give a tail, ears or flames a small move. "float":true for something that swims, flies or hangs in the sky.
 
 DRAWING PICTURES
 You draw the pictures yourself on a 400 wide by 300 tall canvas (0,0 is top left). Two or three draws per episode, each the moment something clicks. Make them bold, simple and MOVING: big flat shapes, 8 to 30 parts, bright colours that stand out from bg, back to front order. The motion must show the idea, not decorate it.
@@ -57,16 +62,24 @@ const str = (v, n = 220) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim(
 const pick = (v, list, d) => list.includes(v) ? v : d;
 const who = v => pick(String(v || '').toLowerCase(), ['nova', 'bolt', 'pip', 'guest'], 'nova');
 const icon = v => { const s = str(v, 12); return s && !/[a-z0-9<>&]/i.test(s) ? s : '⭐'; };
+// A drawn guest needs a body and a sensible place for its face, or it falls back to a simple shape.
+function look(k) {
+  if (!k || typeof k !== 'object') return undefined;
+  const list = v => Array.isArray(v) ? v.slice(0, 40) : [], L = { back: list(k.back), body: list(k.body), head: list(k.head), front: list(k.front) }, f = k.face || {};
+  if (L.body.length + L.head.length < 2) return undefined;
+  const r = num(f.r, 20, 10, 40);
+  return { ...L, float: k.float === true, face: { x: num(f.x, 150, 0, 300), y: num(f.y, 110, 0, 290), r, gap: num(f.gap, r * 1.5, r, r * 4), mouth: f.mouth !== false } };
+}
 function readBeat(line) {
   let b; line = line.trim().replace(/^```\w*|```$/g, '').replace(/,$/, ''); if (!line.startsWith('{')) return null;
   try { b = JSON.parse(line); } catch (e) { return null; }
   const say = { who: who(b.who), mood: pick(b.mood, MOOD_NAMES, 'happy'), line: str(b.line, 320) };
-  if (HOW[b.how]) say.how = b.how; if (ACT_NAMES.includes(b.act)) say.act = b.act; if (SFX.includes(b.sfx)) say.sfx = b.sfx; if (str(b.pop, 14)) say.pop = str(b.pop, 14).toUpperCase();
+  if (HOW[b.how]) say.how = b.how; if (ACT_NAMES.includes(b.act)) say.act = b.act; if (b.all === true) say.all = true; if (SFX.includes(b.sfx)) say.sfx = b.sfx; if (str(b.pop, 14)) say.pop = str(b.pop, 14).toUpperCase();
   const pic = p => p && typeof p === 'object' && Array.isArray(p.parts) && p.parts.length ? { bg: paint(p.bg, '#bfe9f5'), parts: p.parts.slice(0, 80) } : null;
   switch (b.t) {
     case 'meta': return { t: 'meta', title: str(b.title, 48), icon: icon(b.icon) };
     case 'say': return say.line ? { t: 'say', ...say } : null;
-    case 'guest': return { t: 'guest', name: str(b.name, 24) || 'Guest', shape: b.shape, color: b.color, accent: b.accent, hat: b.hat, wears: b.wears, lashes: b.lashes === true, voice: pick(b.voice, GUEST_VOICES, b.lashes === true ? 'bold' : 'loud') };
+    case 'guest': return { t: 'guest', name: str(b.name, 24) || 'Guest', look: look(b.look), shape: b.shape, color: b.color, accent: b.accent, hat: b.hat, wears: b.wears, lashes: b.lashes === true, voice: pick(b.voice, GUEST_VOICES, b.lashes === true ? 'bold' : 'loud') };
     case 'go': return { t: 'go', to: pick(b.to, PLACE_NAMES, 'garden'), by: pick(b.by, RIDE_NAMES, 'rocket'), ...say, scenery: pic(b.scenery) };
     case 'draw': { const p = pic(b.pic); return say.line ? p ? { t: 'draw', ...say, pic: p } : { t: 'say', ...say } : null; }
     case 'ask': { const c = (Array.isArray(b.choices) ? b.choices : []).slice(0, 3).map(c => ({ label: str(c && c.label, 40), icon: icon(c && c.icon), ok: !!(c && c.ok === true), reply: str(c && c.reply, 260) })).filter(c => c.label); return say.line && c.length > 1 && c.some(x => x.ok) ? { t: 'ask', ...say, choices: c } : null; }

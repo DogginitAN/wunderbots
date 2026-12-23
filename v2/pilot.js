@@ -3,6 +3,17 @@ const tree2 = (x, s) => ({ s: 'group', x, y: 214, parts: [{ s: 'rect', x: -6 * s
 const loop = (f, gap, dur) => ({ s: 'group', x: 0, y: 0, move: { do: 'drift', amt: gap, dur }, parts: Array.from({ length: Math.ceil(400 / gap) + 2 }, (_, i) => f(i * gap)) });
 const starsBg = Array.from({ length: 16 }, (_, i) => ({ s: 'circle', x: (i * 97) % 400, y: (i * 53) % 170, r: 1.6 + i % 3, fill: '#fff', op: .8 }));
 const moonPart = (x, y, r) => ({ s: 'group', x, y, parts: [{ s: 'circle', x: 0, y: 0, r, fill: '#fff3b8' }, { s: 'circle', x: -r * .5, y: -r * .5, r: r * .16, fill: '#f0dc8a' }, { s: 'circle', x: r * .55, y: r * .5, r: r * .2, fill: '#f0dc8a' }, { s: 'circle', x: 0, y: 0, r: r * .8, fill: 'none', face: true }] });
+const bone = (kind, side, x, y, c, end, len = 52) => ({ s: 'group', [kind]: side, x, y, parts: [{ s: 'line', x: 0, y: 0, x2: 0, y2: len, stroke: c, sw: 14 }, kind === 'arm' ? { s: 'circle', x: 0, y: len + 6, r: 16, fill: end } : { s: 'ellipse', x: side === 1 ? -7 : 7, y: len + 2, rx: 23, ry: 12, fill: end }] });
+const MABEL = { face: { x: 150, y: 128, r: 23, gap: 34 }, float: true,
+  back: [{ s: 'circle', x: 150, y: 150, r: 146, fill: '#fff6c9', op: .28, move: { do: 'pulse', amt: .04, dur: 3 } }],
+  body: [bone('arm', 1, 34, 170, '#cda94a', '#fff3b8'), bone('arm', 2, 266, 170, '#cda94a', '#fff3b8'), { s: 'circle', x: 150, y: 150, r: 126, fill: '#f5df8c' }, { s: 'path', d: 'M212 40A126 126 0 0 1 96 264A140 140 0 0 0 212 40Z', fill: '#e3c566' }, { s: 'circle', x: 78, y: 78, r: 17, fill: '#e3c566' }, { s: 'circle', x: 75, y: 75, r: 12, fill: '#d6b552' }, { s: 'circle', x: 58, y: 178, r: 13, fill: '#e3c566' }, { s: 'ellipse', x: 118, y: 240, rx: 25, ry: 13, fill: '#e3c566' }, { s: 'ellipse', x: 117, y: 238, rx: 18, ry: 8, fill: '#d6b552' }, { s: 'circle', x: 214, y: 216, r: 18, fill: '#d6b552' }, { s: 'circle', x: 236, y: 92, r: 10, fill: '#d6b552' }, { s: 'circle', x: 150, y: 46, r: 9, fill: '#e3c566' }, { s: 'path', d: 'M46 120Q60 60 116 38', fill: 'none', stroke: '#fff9dc', sw: 9 }], head: [], front: [] };
+const GARY = { face: { x: 150, y: 168, r: 22, gap: 32 },
+  back: [bone('leg', 1, 122, 250, '#8d4aa3', '#6f3585', 38), bone('leg', 2, 178, 250, '#8d4aa3', '#6f3585', 38)],
+  body: [bone('arm', 1, 58, 184, '#9c57b2', '#f3d3f8'), bone('arm', 2, 242, 184, '#9c57b2', '#f3d3f8'), { s: 'path', d: 'M128 262L118 280M142 266L138 284M158 266L162 284M172 262L182 280', fill: 'none', stroke: '#e9d3a2', sw: 5 },
+    { s: 'group', x: 150, y: 60, ox: 150, oy: 64, move: { do: 'swing', amt: 5, dur: 2.6 }, parts: [{ s: 'path', d: 'M-8 6C-22 -20 -44 -34 -58 -34C-46 -14 -34 6 -14 14Z', fill: '#3fae5a' }, { s: 'path', d: 'M8 6C22 -20 44 -34 58 -34C46 -14 34 6 14 14Z', fill: '#3fae5a' }, { s: 'path', d: 'M-14 14C-16 -20 -8 -44 0 -60C8 -44 16 -20 14 14Z', fill: '#5fd07c' }] },
+    { s: 'path', d: 'M150 58C162 92 252 106 252 184C252 240 206 268 150 268C94 268 48 240 48 184C48 106 138 92 150 58Z', fill: '#c77bd6' }, { s: 'path', d: 'M150 58C162 92 252 106 252 184C252 240 206 268 150 268C214 250 232 214 222 172C212 126 160 104 150 58Z', fill: '#a95dbb' },
+    { s: 'path', d: 'M146 66C130 108 74 118 68 186C66 214 78 240 98 254M150 66C142 100 112 116 104 138M154 66C162 100 192 116 200 138M156 66C178 108 228 122 232 186C233 214 222 238 204 252', fill: 'none', stroke: '#f0c3f7', sw: 5, op: .75 }, { s: 'path', d: 'M66 160Q74 124 108 108', fill: 'none', stroke: '#fbe6ff', sw: 9 }],
+  head: [], front: [{ s: 'path', d: 'M150 236L112 220V254ZM150 236L188 220V254Z', fill: '#ff4f6d', stroke: '#c92347', sw: 4 }, { s: 'circle', x: 150, y: 236, r: 9, fill: '#c92347' }] };
 const PILOT = { id: 'pilot', q: 'Why does the moon follow me?', title: 'The moon is following us', icon: '🌙', beats: [
   { t: 'say', who: 'bolt', mood: 'worried', act: 'shake', line: 'Nobody move. We are being followed.' },
   { t: 'say', who: 'nova', mood: 'thinking', line: 'Followed? By who?' },
@@ -10,7 +21,7 @@ const PILOT = { id: 'pilot', q: 'Why does the moon follow me?', title: 'The moon
   { t: 'say', who: 'pip', mood: 'shy', act: 'point', line: 'Bolt. That is the moon.' },
   { t: 'say', who: 'bolt', mood: 'silly', act: 'jump', pop: 'AHA', sfx: 'boing', line: 'She must want my sandwich. I will go up there and tell her no.' },
   { t: 'go', to: 'space', by: 'rocket', who: 'nova', mood: 'excited', line: 'Hold on to your sandwich! To the moon!' },
-  { t: 'guest', name: 'Mabel', shape: 'round', color: '#f5df8c', accent: '#d9b954', hat: 'none', wears: 'glasses', lashes: true, voice: 'granny' },
+  { t: 'guest', name: 'Mabel', look: MABEL, wears: 'glasses', lashes: true, voice: 'granny' },
   { t: 'say', who: 'guest', mood: 'grumpy', line: 'Oh, marvelous. Visitors. Mind the craters, I just swept.' },
   { t: 'say', who: 'bolt', mood: 'grumpy', act: 'point', line: 'Moon lady! Why were you following me home?' },
   { t: 'say', who: 'guest', mood: 'surprised', act: 'wobble', line: 'Following you? Sweetheart, I do not even have a car.' },
@@ -41,7 +52,7 @@ const ONION = { id: 'onion', q: 'Why do onions make you cry?', title: 'Gary the 
   {"t": "say", "who": "bolt", "mood": "worried", "act": "shake", "line": "No! My eyes are just raining!"},
   {"t": "say", "who": "pip", "mood": "thinking", "line": "It started when you chopped the onion."},
   {"t": "go", "to": "kitchen", "by": "balloon", "who": "nova", "mood": "excited", "line": "To the biggest kitchen in the world! Bring a tissue!", "scenery": {"parts": [{"s": "rect", "x": 60, "y": 190, "w": 280, "h": 26, "r": 8, "fill": "#a8632f"}, {"s": "rect", "x": 84, "y": 214, "w": 26, "h": 86, "fill": "#7d4520"}, {"s": "rect", "x": 290, "y": 214, "w": 26, "h": 86, "fill": "#7d4520"}, {"s": "rect", "x": 130, "y": 176, "w": 140, "h": 16, "r": 8, "fill": "#ffe0a3"}]}},
-  {"t": "guest", "name": "Gary", "shape": "drop", "color": "#c77bd6", "accent": "#f6d9fb", "hat": "none", "wears": "bowtie", "voice": "showman"},
+  {"t": "guest", "name": "Gary", "look": GARY, "voice": "showman"},
   {"t": "say", "who": "guest", "mood": "proud", "act": "wave", "line": "Look at them. Tears! Everybody who meets me cries. I am just so handsome."},
   {"t": "say", "who": "bolt", "mood": "grumpy", "act": "point", "line": "You are not that handsome. You are a vegetable."},
   {"t": "say", "who": "guest", "mood": "surprised", "act": "wobble", "line": "Then why does everyone weep when I walk in?"},

@@ -48,8 +48,9 @@ const RIDES = {
 class Stage {
   constructor(svg) {
     this.svg = svg; this.t = 0; this.cam = { x: 0, y: 0, z: 1 }; this.camTo = { x: 0, y: 0, z: 1 }; this.bits = []; this.pics = []; this.shakeT = 0; this.cast = new Map();
+    el('rect', { x: -900, y: -1500, width: 1800, height: 1504 }, el('clipPath', { id: 'ground' }, el('defs', {}, svg))); // what is below the floor while digging
     this.world = el('g', {}, svg);
-    this.backG = el('g', {}, this.world); this.propG = el('g', {}, this.world); this.ambG = el('g', {}, this.world); this.castG = el('g', {}, this.world);
+    this.backG = el('g', {}, this.world); this.propG = el('g', {}, this.world); this.ambG = el('g', {}, this.world); this.castG = el('g', {}, this.world); this.fxW = el('g', { 'pointer-events': 'none' }, this.world);
     this.rideG = el('g', {}, svg); this.boardG = el('g', {}, svg); this.fxG = el('g', { 'pointer-events': 'none' }, svg);
     this.iris = el('path', { fill: INK, 'fill-rule': 'evenodd', 'pointer-events': 'none' }, svg); this.irisR = 1; this.irisTo = 1; this.lift = this.liftTo = 0;
     this.fit(); this.setPlace('clubhouse');
@@ -58,6 +59,17 @@ class Stage {
     const r = this.svg.getBoundingClientRect(), a = (r.width || 4) / (r.height || 3);
     if (a >= 1) { this.H = 800; this.W = 800 * a; this.top = 0; } else { this.W = 800; this.H = 800 / a; this.top = (800 - this.H) * .62; }
     this.wide = a >= 1; this.layout();
+  }
+  // The opening titles: a turning sunburst, and the show's name bouncing in letter by letter.
+  titles(on) {
+    if (this.card) { this.card.g.remove(); this.card = null; } if (!on) return;
+    const g = el('g', {}); this.world.insertBefore(g, this.castG); g.innerHTML = R(-1600, -1500, 3200, 3000, '#ffd43b') + `<g class="rays">${many(12, i => `<path d="M0 0L${(1900 * Math.cos(i * Math.PI / 6)).toFixed(0)} ${(1900 * Math.sin(i * Math.PI / 6)).toFixed(0)}L${(1900 * Math.cos((i + .5) * Math.PI / 6)).toFixed(0)} ${(1900 * Math.sin((i + .5) * Math.PI / 6)).toFixed(0)}Z" fill="#ffb91f"/>`)}</g>` + E(0, 900, 1500, 330, '#ff4f6d') + E(0, 922, 1500, 330, '#e23a5b');
+    this.card = { g, rays: g.querySelector('.rays'), letters: null, t: 0 };
+  }
+  logo() {
+    const c = this.card; if (!c) return; c.letters = []; const size = Math.min(150, this.W * .116), cols = ['#8245e6', '#1f78f0', '#25ad55', '#ff4f6d'], all = [...'WUNDERBOTS'].map((ch, i) => { const g = el('g', {}, c.g), t = el('text', { 'font-size': size, 'text-anchor': 'middle', fill: '#fff', stroke: cols[i % 4], 'stroke-width': size * .2, 'stroke-linejoin': 'round', 'paint-order': 'stroke', 'font-family': '"Titan One","Arial Rounded MT Bold",sans-serif' }, g); t.textContent = ch; return { g, w: t.getComputedTextLength() + size * .055 }; });
+    let x = -all.reduce((a, l) => a + l.w, 0) / 2; for (const l of all) { l.x = x + l.w / 2; x += l.w; l.k = 0; l.v = 0; l.at = c.t + c.letters.length * .06; c.letters.push(l); }
+    c.y = this.wide ? 235 : 190;
   }
   setPlace(id, scenery) {
     this.place = PLACES[id] ? id : 'garden'; this.backG.innerHTML = PLACES[this.place].art(); // fixed art from this file only
@@ -68,14 +80,27 @@ class Stage {
       if (kind === 'clouds') { o.n = el('g', {}, this.ambG); o.n.innerHTML = puff(0, 0, .5 + Math.random() * .5, '#fff', .75); o.y = this.top + 40 + Math.random() * 240; }
       else o.n = el('circle', { r: kind === 'bubbles' ? o.r * 1.6 : kind === 'stars' ? o.r * .55 : o.r * .8, fill: kind === 'bubbles' ? 'none' : '#fff', stroke: kind === 'bubbles' ? '#fff' : 'none', 'stroke-width': 3, opacity: .6 }, this.ambG); return o; });
   }
-  addActor(spec, fromX) { const old = this.cast.get(spec.id); if (old) old.g.remove(); const p = new Puppet(spec, this.castG); p.x = p.tx = fromX === undefined ? 0 : fromX; p.y = p.ty = FLOOR; this.cast.set(spec.id, p); this.layout(); return p; }
+  addActor(spec, fromX) { const old = this.cast.get(spec.id); if (old) old.g.remove(); const p = new Puppet(spec, this.castG); p.emit = (kind, q) => this.fx(kind, q); p.x = p.tx = fromX === undefined ? 0 : fromX; p.y = p.ty = FLOOR; this.cast.set(spec.id, p); this.layout(); return p; }
   dropGuest() { const g = this.cast.get('guest'); if (g) { g.g.remove(); this.cast.delete('guest'); this.layout(); } }
+  // Little bits thrown up by what a character is doing: dust, dirt, bubbles, crumbs.
+  fx(kind, p) {
+    if (this.ride || this.calm) return;
+    const one = (n, o) => this.bits.push({ kind: 'fx', n, x: p.x + (p.s.go || 0), y: p.y, vx: 0, vy: 0, g: 0, s0: 1, s1: 1, t: 0, life: .8, ...o }), r = (a, b) => a + Math.random() * (b - a), d = p.action ? p.action.dir : 1, k = p.size, tall = p.spec.h * k;
+    const ball = (f, rr, o) => one(el('circle', { r: rr, fill: f }, this.fxW), o);
+    if (kind === 'dust') for (let i = 0; i < 6; i++) ball('#fff', r(9, 18), { vx: r(-130, 130), vy: r(-60, -10), s0: .5, s1: 1.7, life: .6, o: .7 });
+    else if (kind === 'dirt') for (const s of [-1, 1]) ball(['#8a5a33', '#6f4526', '#a8713f'][Math.floor(r(0, 3))], r(6, 13), { vx: s * r(90, 260), vy: r(-420, -220), g: 1000, life: .9, y: p.y - 14 });
+    else if (kind === 'bubble') one(el('circle', { r: r(6, 14), fill: 'none', stroke: '#fff', 'stroke-width': 3 }, this.fxW), { y: p.y - tall * r(.4, .9), vx: r(-30, 30), vy: r(-130, -70), life: 1.2, o: .8 });
+    else if (kind === 'crumb') ball(['#e2a45a', '#c9803a', '#ffd9a0'][Math.floor(r(0, 3))], r(4, 7), { y: p.y - tall * .42, vx: r(-90, 90), vy: r(-150, -40), g: 700, life: .7 });
+    else if (kind === 'wind') one(el('path', { d: 'M0 0q22 -14 44 0t44 0', fill: 'none', stroke: '#fff', 'stroke-width': 7, 'stroke-linecap': 'round', transform: '' }, this.fxW), { x: p.x + d * 70, y: p.y - tall * r(.35, .65), vx: d * r(420, 640), life: .7, o: .8 });
+    else if (kind === 'ball') ball('#ff4f6d', 17, { x: p.x + d * 90, y: p.y - tall * .6, vx: d * 560, vy: -330, g: 700, life: 1.4 });
+    else if (kind === 'zzz') { const n = el('text', { 'font-size': 46, fill: '#fff', stroke: INK, 'stroke-width': 7, 'paint-order': 'stroke', 'font-family': '"Titan One","Arial Rounded MT Bold",sans-serif' }, this.fxW); n.textContent = 'z'; one(n, { x: p.x + 60, y: p.y - tall * .9, vx: 34, vy: -70, s0: .5, s1: 1.4, life: 1.5 }); }
+  }
   layout(snap) {
     if (!this.cast || !this.cast.size) return;
     const gu = this.cast.get('guest'), U = Math.min(this.W, 1180) / 1000, board = !!this.board || !!this.asking, big = (this.wide ? 1.04 : .92);
     const X = gu ? { nova: -330, bolt: -128, pip: 42, guest: 290 } : { nova: -265, bolt: 0, pip: 245 }, deep = { nova: -6, bolt: 16, pip: 34, guest: 6 };
     const k = this.crowd ? .8 : 1;
-    for (const [id, p] of this.cast) { p.tx = X[id] * U * k; p.ty = FLOOR + deep[id] + (board ? -14 - deep[id] * .6 : 0); p.tsize = big * (board ? (this.wide ? .66 : .74) : 1) * (this.small || 1); if (snap) { p.x = p.tx; p.y = p.ty; p.size = p.tsize; } }
+    for (const [id, p] of this.cast) { p.room = this.W / 2; p.tx = X[id] * U * k; p.ty = FLOOR + deep[id] + (board ? -14 - deep[id] * .6 : 0); p.tsize = big * (board ? (this.wide ? .66 : .74) : 1) * (this.small || 1); if (snap) { p.x = p.tx; p.y = p.ty; p.size = p.tsize; } }
   }
   showBoard(pic) {
     this.hideBoard(true);
@@ -94,8 +119,17 @@ class Stage {
     const p = this.cast.get(id);
     for (const q of this.cast.values()) { q.lookLock = true; if (!p || q === p) { q.look = [p && this.board ? 0 : (this.cast.get('guest') && q.id !== 'guest' ? .45 : q.id === 'guest' ? -.45 : 0), this.board && Math.sin(this.t) > .2 ? -.9 : 0]; q.lookLock = false; } else q.look = this.board ? [clamp(-q.tx / 260, -1, 1), -1] : [Math.sign(p.tx - q.tx) * .95, clamp((p.spec.h < 170 ? .4 : 0), -1, 1)]; }
     if (p) p.pointDir = this.board ? (p.tx > 0 ? -1 : 1) : p.tx > 0 ? -1 : 1;
-    this.camTo = p && !this.board ? { x: p.tx * .3, y: this.wide ? 16 : 10, z: 1.085 } : { x: 0, y: 0, z: 1 };
+    this.camTo = p && !this.board ? this.frame(p.tx) : { x: 0, y: 0, z: 1 };
   }
+  // Lean in towards whoever is talking, but never so far that somebody else falls out of the picture.
+  frame(x) {
+    let l = 0, r = 0; for (const q of this.cast.values()) { const h = (q.spec.w / 2 + 46) * q.tsize; l = Math.min(l, q.tx - h); r = Math.max(r, q.tx + h); }
+    const half = this.W / 2, z = clamp(half / Math.max(-l, r, 1), 1, 1.085), k = 1.9 * z - 1; // the picture moves left by k for each unit of camera x
+    return { x: clamp(x * .3, Math.min(0, (r * z - half) / k), Math.max(0, (half + l * z) / k)), y: (this.wide ? 16 : 10) * (z - 1) / .085, z };
+  }
+  // Everyone scampers out of the picture on the right, or in from the left.
+  leave() { this.camTo = { x: 0, y: 0, z: 1 }; for (const p of this.cast.values()) { p.hurry = true; p.tx = this.W / 2 + 260 + p.tx * .4; } }
+  arrive() { let i = 0; for (const p of this.cast.values()) { p.hurry = true; p.x = -this.W / 2 - 160 - (this.cast.size - i++) * 60; } }
   pop(word, id) {
     if (this.asking) return;
     const p = this.cast.get(id), W2 = this.W / 2, x = clamp(p ? p.tx * .8 : 0, -W2 + 190, W2 - 190), y = this.wide ? 170 : 210, g = el('g', {}, this.fxG), n = Math.min(String(word).length, 14), s = Math.min(1, 7.5 / n);
@@ -113,6 +147,7 @@ class Stage {
     el('g', {}, ship).innerHTML = r.back; const seat = el('g', {}, ship); el('g', {}, ship).innerHTML = r.front;
     ['nova', 'bolt', 'pip'].forEach((id, i) => { const p = this.cast.get(id); if (!p) return; seat.appendChild(p.g); p.noLegs = true; const bal = kind === 'balloon'; p.x = p.tx = (i - 1) * (bal ? 122 : 135) - (bal ? 0 : 34); p.y = p.ty = bal ? 66 : 74; p.size = p.tsize = bal ? .66 : .56; p.look = [.7, 0]; p.lookLock = true; });
     this.world.style.display = 'none';
+    for (const b of this.bits.splice(0)) b.n.remove();
   }
   endRide() { for (const id of ['nova', 'bolt', 'pip']) { const p = this.cast.get(id); if (p) { p.noLegs = false; this.castG.appendChild(p.g); } } this.rideG.textContent = ''; this.ride = null; this.world.style.display = ''; this.layout(true); }
   update(dt) {
@@ -121,6 +156,8 @@ class Stage {
     this.lift = lerp(this.lift, this.liftTo, 1 - Math.exp(-5 * dt)); this.shakeT = Math.max(0, this.shakeT - dt); const sh = this.calm ? 0 : this.shakeT * 16;
     this.svg.setAttribute('viewBox', `${-this.W / 2} ${this.top} ${this.W} ${this.H}`);
     const cx = this.cam.x, cy = this.top + this.H * .6 + this.cam.y; this.world.setAttribute('transform', `translate(${(Math.sin(t * 71) * sh).toFixed(1)} ${(Math.cos(t * 63) * sh - this.lift).toFixed(1)}) translate(${cx} ${cy}) scale(${this.cam.z}) translate(${-cx * 1.9} ${-cy})`);
+    if (this.card) { const c = this.card; c.t += dt; c.rays.setAttribute('transform', `translate(0 430) rotate(${(c.t * 14).toFixed(2)})`);
+      if (c.letters) c.letters.forEach((l, i) => { if (c.t > l.at) { l.v += ((1 - l.k) * 210 - l.v * 13) * dt; l.k += l.v * dt; } l.g.setAttribute('transform', `translate(${l.x.toFixed(1)} ${(c.y + Math.sin(c.t * 5 + i * .6) * 7 + (1 - l.k) * 60).toFixed(1)}) rotate(${(Math.sin(c.t * 3.1 + i) * 4).toFixed(1)}) scale(${Math.max(.001, l.k).toFixed(3)})`); }); }
     for (const p of this.cast.values()) p.update(dt, t);
     for (const p of this.pics) p.update(dt);
     for (const b of [this.board, this.leaving]) if (b) { b.v += ((b.to - b.k) * 90 - b.v * 12) * dt; b.k += b.v * dt; b.g.setAttribute('transform', `translate(0 ${((b.k - 1) * (this.H * .5 + 420)).toFixed(1)}) rotate(${(b.v * 1.1).toFixed(2)})`); if (b === this.leaving && b.k < .02) { b.g.remove(); this.leaving = null; if (!this.board) this.pics = this.pics.filter(p => p.kind !== 'board'); } }
@@ -131,8 +168,8 @@ class Stage {
       else if (o.kind === 'clouds') { o.x += dt * (7 + o.r); if (o.x > 1000) o.x = -1000; o.n.setAttribute('transform', `translate(${o.x.toFixed(1)} ${o.y})`); }
       else o.n.setAttribute('transform', `translate(${(o.x + Math.sin(t * .5 + o.p) * 40).toFixed(1)} ${(o.y * .8 + Math.cos(t * .4 + o.p) * 30).toFixed(1)})`);
     }
-    if (this.ride) { const r = this.ride; r.t += dt; const e = 1 - Math.pow(1 - clamp(r.t / 1.1, 0, 1), 3), sc = (this.wide ? 1.12 : .92), up = r.kind === 'balloon' ? 170 : 0; r.ship.setAttribute('transform', `translate(${(-this.W * (1 - e) + Math.sin(t * 1.3) * 16).toFixed(1)} ${(this.top + this.H * .44 + up + Math.sin(t * 2.2) * 15).toFixed(1)}) rotate(${(Math.sin(t * 1.7) * 3.4).toFixed(2)}) scale(${sc})`); if (r.flame) { const f = 130 + Math.sin(t * 37) * 34; r.flame.setAttribute('d', `M-336 -62Q${-336 - f * 1.3} -26 ${-336 - f * 1.7} 0Q${-336 - f * 1.3} 26 -336 62Z`); } for (const f of r.fl) { f.x -= f.v * dt; if (f.x < -this.W / 2 - 120) { f.x = this.W / 2 + 60; f.y = this.top + Math.random() * this.H; } f.n.setAttribute('transform', r.kind === 'balloon' ? `translate(${f.x} ${f.y}) scale(.5 1.6)` : `translate(${f.x} ${f.y})`); } }
-    this.bits = this.bits.filter(b => { b.t += dt; if (b.t > b.life) { b.n.remove(); return false; } if (b.kind === 'word') { const a = Math.min(1, b.t / .3), s = (1 + 2.4 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2)) * (b.t > b.life - .22 ? (b.life - b.t) / .22 : 1); b.n.setAttribute('transform', `translate(${b.x} ${b.y}) rotate(${-7 + Math.sin(t * 9) * 2}) scale(${Math.max(.001, s).toFixed(3)})`); } else { b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt; b.n.setAttribute('transform', `translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.r.toFixed(0)})`); } return true; });
+    if (this.ride) { const r = this.ride; r.t += dt; const e = 1 - Math.pow(1 - clamp(r.t / 1.1, 0, 1), 3), sc = (this.wide ? 1.12 : .92), up = r.kind === 'balloon' ? 170 : 0; r.ship.setAttribute('transform', `translate(${(-this.W * (1 - e) + (r.off ? 1500 * (r.t - r.off) ** 2 * 2.4 : 0) + Math.sin(t * 1.3) * 16).toFixed(1)} ${(this.top + this.H * .44 + up + Math.sin(t * 2.2) * 15).toFixed(1)}) rotate(${(Math.sin(t * 1.7) * 3.4).toFixed(2)}) scale(${sc})`); if (r.flame) { const f = 130 + Math.sin(t * 37) * 34; r.flame.setAttribute('d', `M-336 -62Q${-336 - f * 1.3} -26 ${-336 - f * 1.7} 0Q${-336 - f * 1.3} 26 -336 62Z`); } for (const f of r.fl) { f.x -= f.v * dt; if (f.x < -this.W / 2 - 120) { f.x = this.W / 2 + 60; f.y = this.top + Math.random() * this.H; } f.n.setAttribute('transform', r.kind === 'balloon' ? `translate(${f.x} ${f.y}) scale(.5 1.6)` : `translate(${f.x} ${f.y})`); } }
+    this.bits = this.bits.filter(b => { b.t += dt; if (b.t > b.life) { b.n.remove(); return false; } if (b.kind === 'fx') { const u = b.t / b.life; b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.n.setAttribute('transform', `translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) scale(${lerp(b.s0, b.s1, u).toFixed(2)})`); b.n.setAttribute('opacity', ((b.o || 1) * Math.min(1, (1 - u) * 2.5)).toFixed(2)); return true; } if (b.kind === 'word') { const a = Math.min(1, b.t / .3), s = (1 + 2.4 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2)) * (b.t > b.life - .22 ? (b.life - b.t) / .22 : 1); b.n.setAttribute('transform', `translate(${b.x} ${b.y}) rotate(${-7 + Math.sin(t * 9) * 2}) scale(${Math.max(.001, s).toFixed(3)})`); } else { b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt; b.n.setAttribute('transform', `translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.r.toFixed(0)})`); } return true; });
     this.irisR += clamp(this.irisTo - this.irisR, -dt * 2.1, dt * 2.1); const big = Math.hypot(this.W, this.H) * .6, r = Math.max(0, this.irisR * big), my = this.top + this.H * .55;
     this.iris.style.display = this.irisR > .99 ? 'none' : ''; this.iris.setAttribute('d', `M-2600 -2600H2600V2600H-2600Z` + (r > 1 ? `M${-r} ${my}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z` : ''));
   }
