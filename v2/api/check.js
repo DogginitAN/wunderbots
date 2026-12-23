@@ -41,5 +41,5 @@ async function tryShelf(at, key) {
   const again = JSON.parse(await call('GET', '')), back = await call('GET', `?id=${id}&pack=1`), told = await call('GET', `?id=${id}`);
   await call('DELETE', `?id=${id}`); await changeShelf(x => ({ ...x, gone: x.gone.filter(g => g !== id) }));
   const after = JSON.parse(await call('GET', '')), left = await files.paths(`stories/${id}/`), has = l => (l.stories || []).some(s => s.id === id);
-  return { ok: has(again) && back.equals(sound) && /"Test"/.test(told) && !has(after) && !left.length, stories: (after.stories || []).length, sent: String(sent), saved: String(saved), done };
+  return { ok: has(again) && back.equals(sound) && /"Test"/.test(told) && !has(after) && !left.length, stories: (after.stories || []).length, shelf: (after.stories || []).map(s => ({ title: s.title, asked: s.q, at: new Date(s.at).toISOString(), clips: s.clips, packs: s.packs })), sent: String(sent), saved: String(saved), done };
 }
