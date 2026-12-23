@@ -24,7 +24,7 @@ class Voice {
   key(who, text) { return (who === 'guest' ? this.guest : who) + '|' + this.clean(text); }
   // Have a line recorded ahead of time.
   prep(who, text, mood, how) { if (text) { const t = this.clean(text); this.studio.ask(who === 'guest' ? this.guest : who, t, HOW[how] || TONE[mood] || TONE.happy); } }
-  prepBeat(b) { if (b.line) this.prep(b.who, b.line, b.mood, b.how); if (b.t === 'ask') for (const c of b.choices) { this.prep(b.who, c.label + '?', 'thinking'); if (c.reply) this.prep(b.who, c.reply, c.ok ? 'excited' : 'silly'); } if (b.t === 'end') { this.prep('nova', b.answer); for (const n of b.next || []) this.prep('nova', n.q, 'thinking'); } }
+  prepBeat(b) { if (b.line) this.prep(b.who, b.line, b.mood, b.t === 'do' ? '' : b.how); if (b.yay) this.prep(b.who, b.yay, 'excited'); if (b.t === 'ask') for (const c of b.choices) { this.prep(b.who, c.label + '?', 'thinking'); if (c.reply) this.prep(b.who, c.reply, c.ok ? 'excited' : 'silly'); } if (b.t === 'end') { this.prep('nova', b.answer); for (const n of b.next || []) this.prep('nova', n.q, 'thinking'); } }
   waiting(b) { return !!b.line && this.studio.pending(this.key(b.who, b.line)); }
   clean(s) { return String(s).replace(/[*_#<>{}\[\]\\]/g, '').replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim().slice(0, 600); }
   // Queue a line early so there is no gap before it. started/done always settle.

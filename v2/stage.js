@@ -80,7 +80,7 @@ class Stage {
       if (kind === 'clouds') { o.n = el('g', {}, this.ambG); o.n.innerHTML = puff(0, 0, .5 + Math.random() * .5, '#fff', .75); o.y = this.top + 40 + Math.random() * 240; }
       else o.n = el('circle', { r: kind === 'bubbles' ? o.r * 1.6 : kind === 'stars' ? o.r * .55 : o.r * .8, fill: kind === 'bubbles' ? 'none' : '#fff', stroke: kind === 'bubbles' ? '#fff' : 'none', 'stroke-width': 3, opacity: .6 }, this.ambG); return o; });
   }
-  addActor(spec, fromX) { const old = this.cast.get(spec.id); if (old) old.g.remove(); const p = new Puppet(spec, this.castG); p.emit = (kind, q) => this.fx(kind, q); p.x = p.tx = fromX === undefined ? 0 : fromX; p.y = p.ty = FLOOR; this.cast.set(spec.id, p); this.layout(); return p; }
+  addActor(spec, fromX) { const old = this.cast.get(spec.id); if (old) old.g.remove(); const p = new Puppet(spec, this.castG); p.emit = (kind, q) => this.fx(kind, q); p.onland = () => this.hands && this.hands.sound.play('boing', .4); p.x = p.tx = fromX === undefined ? 0 : fromX; p.y = p.ty = FLOOR; this.cast.set(spec.id, p); this.layout(); return p; }
   dropGuest() { const g = this.cast.get('guest'); if (g) { g.g.remove(); this.cast.delete('guest'); this.layout(); } }
   // Little bits thrown up by what a character is doing: dust, dirt, bubbles, crumbs.
   fx(kind, p) {
@@ -127,8 +127,9 @@ class Stage {
     const half = this.W / 2, z = clamp(half / Math.max(-l, r, 1), 1, 1.085), k = 1.9 * z - 1; // the picture moves left by k for each unit of camera x
     return { x: clamp(x * .3, Math.min(0, (r * z - half) / k), Math.max(0, (half + l * z) / k)), y: (this.wide ? 16 : 10) * (z - 1) / .085, z };
   }
+  letGo() { for (const p of this.cast.values()) if (p.carry) { p.carry = null; p.drop = 1; } if (this.hands && this.hands.grip && this.hands.grip.p) this.hands.grip = null; }
   // Everyone scampers out of the picture on the right, or in from the left.
-  leave() { this.camTo = { x: 0, y: 0, z: 1 }; for (const p of this.cast.values()) { p.hurry = true; p.tx = this.W / 2 + 260 + p.tx * .4; } }
+  leave() { this.letGo(); this.camTo = { x: 0, y: 0, z: 1 }; for (const p of this.cast.values()) { p.hurry = true; p.tx = this.W / 2 + 260 + p.tx * .4; } }
   arrive() { let i = 0; for (const p of this.cast.values()) { p.hurry = true; p.x = -this.W / 2 - 160 - (this.cast.size - i++) * 60; } }
   pop(word, id) {
     if (this.asking) return;
@@ -140,6 +141,7 @@ class Stage {
   }
   burst(n = 90) { if (this.calm) n = 12; const cols = ['#ff4f6d', '#ffd43b', '#33b8c9', '#8245e6', '#25ad55', '#fff']; for (let i = 0; i < n; i++) { const e = el(i % 3 ? 'rect' : 'circle', i % 3 ? { x: -8, y: -5, width: 16, height: 10, rx: 2, fill: cols[i % 6] } : { r: 7, fill: cols[i % 6] }, this.fxG); this.bits.push({ kind: 'bit', n: e, x: (Math.random() - .5) * this.W, y: this.top - Math.random() * 500, vx: (Math.random() - .5) * 60, vy: 170 + Math.random() * 190, r: Math.random() * 360, vr: (Math.random() - .5) * 500, t: 0, life: 6 }); } }
   startRide(kind) {
+    this.letGo(); for (const p of this.cast.values()) p.drop = 0;
     const r = RIDES[kind] || RIDES.rocket; this.ride = { kind, t: 0, stars: [] }; const g = this.rideG; g.textContent = ''; g.innerHTML = R(-1600, 600, 3200, 1500, r.sky[1]) + sky(r.sky[0], r.sky[1], 'ride');
     this.ride.fl = Array.from({ length: 34 }, () => { const o = { n: el('rect', { height: 3 + Math.random() * 6, width: 20 + Math.random() * 90, rx: 4, fill: r.fleck, opacity: .25 + Math.random() * .5 }, g), x: (Math.random() - .5) * this.W * 1.3, y: this.top + Math.random() * this.H, v: 500 + Math.random() * 900 }; return o; });
     const ship = this.ride.ship = el('g', {}, g);
@@ -160,6 +162,7 @@ class Stage {
       if (c.letters) c.letters.forEach((l, i) => { if (c.t > l.at) { l.v += ((1 - l.k) * 210 - l.v * 13) * dt; l.k += l.v * dt; } l.g.setAttribute('transform', `translate(${l.x.toFixed(1)} ${(c.y + Math.sin(c.t * 5 + i * .6) * 7 + (1 - l.k) * 60).toFixed(1)}) rotate(${(Math.sin(c.t * 3.1 + i) * 4).toFixed(1)}) scale(${Math.max(.001, l.k).toFixed(3)})`); }); }
     for (const p of this.cast.values()) p.update(dt, t);
     for (const p of this.pics) p.update(dt);
+    if (this.hands) this.hands.update(dt);
     for (const b of [this.board, this.leaving]) if (b) { b.v += ((b.to - b.k) * 90 - b.v * 12) * dt; b.k += b.v * dt; b.g.setAttribute('transform', `translate(0 ${((b.k - 1) * (this.H * .5 + 420)).toFixed(1)}) rotate(${(b.v * 1.1).toFixed(2)})`); if (b === this.leaving && b.k < .02) { b.g.remove(); this.leaving = null; if (!this.board) this.pics = this.pics.filter(p => p.kind !== 'board'); } }
     for (const o of this.amb) {
       if (o.kind === 'bubbles') { o.y -= dt * (26 + o.r * 6); if (o.y < this.top - 20) o.y = FLOOR; o.n.setAttribute('transform', `translate(${(o.x + Math.sin(t + o.p) * 18).toFixed(1)} ${o.y.toFixed(1)})`); }

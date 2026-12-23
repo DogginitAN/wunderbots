@@ -118,4 +118,6 @@ const CLIPS = {
   "pip|We need a little rest. Tap a picture and watch a story while we wait.": [2422065,28512,4.75,[[0.1,1.39,0,0.315],[1.9,4.72,0.315,1.0]]],
   "bolt|Oops! We got lost on the way! Tap the green button and we will try again!": [2450577,31248,5.21,[[0,2.26,0,0.488],[2.63,4.99,0.488,1.0]]],
   "bolt|I cannot find the internet! I looked everywhere! Tap a picture and watch a story instead.": [2481825,36576,6.10,[[0.1,3.28,0,0.565],[3.63,6.08,0.565,1.0]]],
+  "showman|Go on, be brave! Tap my tiny balloons and see what floats out!": [2518401,35856,5.98,[[0.24,1.08,0,0.158],[1.2,2.32,0.158,0.37],[2.56,5.9,0.37,1.0]]],
+  "showman|Pop! There goes my sneaky gas. You cannot really see it, but it is heading for Bolt!": [2554257,39168,6.53,[[0.08,0.6,0,0.089],[0.8,2.84,0.089,0.438],[3.04,4.52,0.438,0.691],[4.64,6.45,0.691,1.0]]],
 };

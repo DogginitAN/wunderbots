@@ -187,7 +187,9 @@ class Puppet {
     // travel across the stage
     const dx = this.tx - this.x, top = this.hurry ? 900 : 520, vx = clamp(dx * 4, -top, top), walk = Math.abs(dx) > 4; if (!walk) this.hurry = false;
     this.x = walk ? this.x + vx * dt : this.tx;
-    this.y = lerp(this.y, this.ty, 1 - Math.exp(-6 * dt));
+    if (this.carry) { this.lean = clamp((this.carry.x - this.x) * .5, -28, 28); this.x = this.tx = this.carry.x; this.y = this.carry.y; } // in her hand
+    else if (this.drop) { this.drop += 3400 * dt; this.y += this.drop * dt; if (this.y >= this.ty) { this.y = this.ty; this.drop = 0; this.v.sq = -5; if (this.emit) this.emit('dust', this); if (this.onland) this.onland(); } }
+    else this.y = lerp(this.y, this.ty, 1 - Math.exp(-6 * dt));
     this.grown = (this.grown || 0) + ((this.tsize - this.size) * 60 - (this.grown || 0) * 13) * dt; this.size += this.grown * dt;
     let step = walk ? Math.sin(t * 17) : 0;
 
@@ -198,6 +200,7 @@ class Puppet {
       const b = Math.sin(t * 7.3 + this.seed) * this.talk; lift += Math.max(0, b) * 7; squash += b * .022;
       rh = [rh[0] + Math.sin(t * 4.1) * 13, rh[1] - 14 + Math.sin(t * 5.3) * 15]; lh = [lh[0] + Math.sin(t * 3.7) * 9, lh[1] + Math.cos(t * 4.7) * 12];
     }
+    if (this.carry) { rot = this.lean + Math.sin(t * 9) * 5; squash = .1; lh = [-52, -52 + Math.sin(t * 17) * 14]; rh = [52, -52 - Math.sin(t * 17) * 14]; step = Math.sin(t * 19); stepping = true; }
     const a = this.action;
     if (a) {
       a.t += dt; const u = a.t / a.dur, S = Math.sin, P = Math.PI;

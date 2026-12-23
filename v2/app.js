@@ -19,7 +19,7 @@ const ui = {
   mark(c) { const b = $('choices').children[this.list.indexOf(c)]; this.glow(-1); if (b) { b.classList.add(c.ok ? 'yes' : 'no'); if (!c.ok) b.disabled = true; } },
   clearChoices() { stage.asking = false; stage.layout(); choiceDone = null; const box = $('choices'); if (!box.firstChild) return; box.classList.add('bye'); setTimeout(() => { if (box.classList.contains('bye')) { box.className = ''; box.textContent = ''; } }, 230); },
 };
-const dir = new Director(stage, voice, sound, ui);
+const dir = new Director(stage, voice, sound, ui); dir.hands = new Hands(stage, sound, () => dir.held);
 
 for (const id of ['nova', 'bolt', 'pip']) stage.addActor(BOTS[id]);
 function clubhouse(home) {
@@ -111,7 +111,7 @@ const siteTrouble = code => ({ no_key: 'New stories need the private link. Ask a
 // Every line of a story as the recordings know it. The guest's voice is the story's own, whichever story is playing now.
 function linesOf(ep) {
   const B = ep.script.beats, g = B.find(b => b.t === 'guest'), key = (who, l) => (who === 'guest' ? g ? g.voice : 'nova' : who) + '|' + voice.clean(l);
-  return [key('nova', ep.title), ...B.flatMap(b => [...[b.line, ...(b.choices || []).flatMap(c => [c.label + '?', c.reply])].filter(Boolean).map(l => key(b.who, l)), ...(b.t === 'end' ? [b.answer, ...(b.next || []).map(n => n.q)].filter(Boolean).map(l => key('nova', l)) : [])])];
+  return [key('nova', ep.title), ...B.flatMap(b => [...[b.line, b.yay, ...(b.choices || []).flatMap(c => [c.label + '?', c.reply])].filter(Boolean).map(l => key(b.who, l)), ...(b.t === 'end' ? [b.answer, ...(b.next || []).map(n => n.q)].filter(Boolean).map(l => key('nova', l)) : [])])];
 }
 // Puts a new story on the shelf, or adds recordings made since to one that is there.
 async function remember(ep) {
@@ -211,6 +211,7 @@ const submit = q => body.dataset.view === 'hand' ? aside(q) : ask(q);
 $('form').onsubmit = e => { e.preventDefault(); wake(); submit($('q').value); };
 for (const t of ['But why?', 'What does that mean?', 'Show me again']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.say = t === 'Show me again' ? 'Show me again!' : t; b.onclick = () => aside(t); $('quick').append(b); }
 $('back').onclick = goHome; $('home').onclick = goHome; $('hand').onclick = handUp; $('never').onclick = handDown; $('again').onclick = () => { const b = now.script.beats; watch({ ...now, beats: b }); };
+$('skip').onclick = () => { if (dir.held) $('pause').click(); dir.skip(); };
 $('pause').onclick = () => { const h = !dir.held; dir.hold(h); body.classList.toggle('held', h); handy(); $('pause').setAttribute('aria-label', h ? 'Play' : 'Pause'); sound.music(h ? 0 : 1, stage.place); };
 // Grown-ups is press and hold, because removing a story in there removes it everywhere. Holding Enter or Space works too.
 { const g = $('grown'); let t = null, opened = false; const off = () => { clearTimeout(t); t = null; g.classList.remove('hold'); }, on = () => { if (t) return; opened = false; g.classList.add('hold'); t = setTimeout(() => { off(); opened = true; quietly(); note(''); if (SITE) { SITE.ask(); tellLeft(); } $('sheet').showModal(); }, 1500); };

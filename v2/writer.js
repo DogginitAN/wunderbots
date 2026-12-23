@@ -32,6 +32,7 @@ Output one JSON object per line (JSON Lines). No code fences, no commentary, no 
 {"t":"go","to":"underground","by":"digger","who":"nova","line":"spoken during the ride","scenery?":{"parts":[...]}}
 {"t":"draw","who":"guest","mood":"explaining","line":"spoken while the picture moves","pic":{"bg":"#bfe9f5","parts":[...]}}
 {"t":"ask","who":"pip","line":"a question she can answer from what she just saw","choices":[{"label":"1 to 4 words","icon":"one emoji","ok":true,"reply":"..."},{"label":"...","icon":"...","ok":false,"reply":"..."}]}
+{"t":"do","who":"guest","how":"drag","line":"I am hungry! Can you drag the leaves down to me?","to":"guest","act":"eat","thing":{"parts":[...]},"count":3,"yay":"Yum! I turned your leaves into lovely soil!"}
 {"t":"end","who":"nova","line":"one last warm line","answer":"The real answer in one sentence she could repeat at dinner","next":[{"q":"a question this makes you wonder","icon":"one emoji"},{"q":"...","icon":"..."},{"q":"...","icon":"..."}]}
 
 who: nova, bolt, pip, guest. mood: ${MOOD_NAMES.join(', ')}.
@@ -53,13 +54,18 @@ All parts take fill, stroke, sw, op (0 to 1), "face":true to give it eyes and a 
 Text in pictures: at most 2 short words. She is only starting to read.
 scenery uses the same parts on the same canvas with no background, standing on the floor at y=300 behind the cast: one big set piece such as a giant fridge.
 
+HER HANDS
+One do per episode, straight after the picture that explains the idea, or in place of it. The story stops and needs her: her own finger makes the real thing happen, and that is what makes it click. She feeds the worm that makes the soil, pops the tiny balloons that let the onion's gas out, rubs the ice until it melts, wakes the seeds. The next lines carry on from what she did. She is a friend helping, not a pupil: no score, no counting, no right or wrong, and never a chore that has nothing to do with the answer.
+how: drag (each thing goes to the character named in "to"), tap (each thing pops, wakes or opens), rub (each thing is stroked until it changes). line: says in under 14 plain words what to do with her finger, and why. count: 2 to 4. act: what "to" does each time. yay: what her help changed, under 16 words.
+thing: the one thing she touches, 3 to 10 parts drawn big on a 100 by 100 canvas centred on 50,50, a shape she knows at once. into: for tap and rub, {"parts":[...]} on the same canvas, what each thing turns into (a bud into a flower, ice into a puddle). Leave it out when it should vanish.
+
 CHOICES
-Two asks per episode, 2 or 3 choices each. Icons matter because she cannot read yet. Wrong choices are funny and their reply is kind, playful and nudges her to the answer without giving it away, because she gets to choose again. Vary the position of the right one. One of the two may instead be a story choice where every option is "ok":true.`;
-const SHAPE = `SHAPE: 24 to 30 lines, about four minutes. meta. Then 4 to 5 says in the clubhouse that start mid-mischief with a visual gag that turns out to matter. go. guest. A comic meeting, a wrong idea tested, a draw. ask. A second go is welcome if the idea needs seeing somewhere else. A second draw, reactions, pip's click moment. ask. Back to the clubhouse with a go, the robots say the answer back in their own words with the running gag paid off, end. The question has already been read aloud by nova, so open with something happening.
+One ask per episode, 2 or 3 choices, after the do. Icons matter because she cannot read yet. Wrong choices are funny and their reply is kind, playful and nudges her to the answer without giving it away, because she gets to choose again. Vary the position of the right one. It may instead be a story choice where every option is "ok":true.`;
+const SHAPE = `SHAPE: 24 to 30 lines, about four minutes. meta. Then 4 to 5 says in the clubhouse that start mid-mischief with a visual gag that turns out to matter. go. guest. A comic meeting, a wrong idea tested, a draw. do, and what it changed. A second go is welcome if the idea needs seeing somewhere else. A second draw, reactions, pip's click moment. ask. Back to the clubhouse with a go, the robots say the answer back in their own words with the running gag paid off, end. The question has already been read aloud by nova, so open with something happening.
 
 She is watching the screen right now, waiting for your first line. So do not plan, outline or sketch anything first: write the meta line at once, then invent each line, the guest and every picture only when you reach it.`;
 const prompt = q => `${RULES}\n\n${SHAPE}\n\nHer question: ${JSON.stringify(q)}`;
-const asidePrompt = (q, title, story) => `${RULES}\n\nRight now the show "${title}" is playing and she put her hand up with a question. The story so far:\n${story}\n\nWrite ONLY a short aside of 4 to 6 lines that answers her in this same place with the same cast: says plus exactly one draw. No meta, go, guest, ask or end. Finish on a line that leads back into the story.\n\nHer question: ${JSON.stringify(q)}`;
+const asidePrompt = (q, title, story) => `${RULES}\n\nRight now the show "${title}" is playing and she put her hand up with a question. The story so far:\n${story}\n\nWrite ONLY a short aside of 4 to 6 lines that answers her in this same place with the same cast: says plus exactly one draw. No meta, go, guest, ask, do or end. Finish on a line that leads back into the story.\n\nHer question: ${JSON.stringify(q)}`;
 
 const str = (v, n = 220) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '';
 const pick = (v, list, d) => list.includes(v) ? v : d;
@@ -86,6 +92,10 @@ function readBeat(line) {
     case 'go': return { t: 'go', to: pick(b.to, PLACE_NAMES, 'garden'), by: pick(b.by, RIDE_NAMES, 'rocket'), ...say, scenery: pic(b.scenery) };
     case 'draw': { const p = pic(b.pic); return say.line ? p ? { t: 'draw', ...say, pic: p } : { t: 'say', ...say } : null; }
     case 'ask': { const c = (Array.isArray(b.choices) ? b.choices : []).slice(0, 3).map(c => ({ label: str(c && c.label, 40), icon: icon(c && c.icon), ok: !!(c && c.ok === true), reply: str(c && c.reply, 260) })).filter(c => c.label); return say.line && c.length > 1 && c.some(x => x.ok) ? { t: 'ask', ...say, choices: c } : null; }
+    case 'do': {
+      const how = pick(b.how, ['drag', 'tap', 'rub'], 'tap'), art = p => p && Array.isArray(p.parts) && p.parts.length ? p.parts.slice(0, 24) : undefined; delete say.how;
+      return say.line ? { t: 'do', ...say, how, to: b.to ? who(b.to) : '', count: clamp(Math.round(+b.count) || 3, 1, 4), thing: art(b.thing), into: art(b.into), yay: str(b.yay, 220) || 'You did it!' } : null;
+    }
     case 'end': return { t: 'end', ...say, answer: str(b.answer, 260), next: (Array.isArray(b.next) ? b.next : []).slice(0, 3).map(n => ({ q: str(n && n.q, 90), icon: icon(n && n.icon) })).filter(n => n.q) };
   }
   return null;

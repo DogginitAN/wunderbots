@@ -14,7 +14,7 @@ export async function POST(request) {
 
   const ask = `Her question: ${JSON.stringify(q)}`;
   const content = aside
-    ? `Right now the show ${JSON.stringify(aside.title)} is playing and she put her hand up with a question. The story so far:\n${aside.story}\n\nWrite ONLY a short aside of 4 to 6 lines that answers her in this same place with the same cast: says plus exactly one draw. No meta, go, guest, ask or end. Finish on a line that leads back into the story.\n\n${ask}`
+    ? `Right now the show ${JSON.stringify(aside.title)} is playing and she put her hand up with a question. The story so far:\n${aside.story}\n\nWrite ONLY a short aside of 4 to 6 lines that answers her in this same place with the same cast: says plus exactly one draw. No meta, go, guest, ask, do or end. Finish on a line that leads back into the story.\n\n${ask}`
     : `${shape}\n\n${ask}`;
 
   const claude = new Anthropic({ maxRetries: 1 });
