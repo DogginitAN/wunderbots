@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wunderbots</title>
+<meta name="claude:search" content="An interactive cartoon show for young children. Ask any question and three little robots, Nova, Bolt and Pip, travel by rocket or submarine to find the answer in a freshly written animated episode with voices, moving pictures and picture choices. Bright paper-cartoon look. Also known as a story maker, kids science show or question show.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Titan+One&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="home">
+<svg id="stage" role="img" aria-label="Nova, Bolt and Pip on stage" preserveAspectRatio="xMidYMid slice"></svg>
+
+<header id="top">
+  <button id="back" class="round" aria-label="Back to the clubhouse"><svg viewBox="0 0 24 24"><path d="M3 12L12 4l9 8M6 10v10h12V10"/></svg></button>
+  <h1>Wunderbots</h1>
+  <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="bars" d="M8 5v14M16 5v14"/><path class="tri" d="M8 5l11 7-11 7z"/></svg></button>
+  <button id="hand"><svg viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 013 0v5V4.500a1.500 1.500 0 013 0V11V6a1.500 1.500 0 013 0v8c0 4-2 7-6 7-3 0-4.500-2-6.500-5.500-.8-1.500 1-2.500 2-1.300z"/></svg><span>I have a question</span></button>
+  <button id="grown" aria-haspopup="dialog">Grown-ups</button>
+</header>
+
+<div id="caption" aria-live="off"><b></b><p></p></div>
+<div id="choices"></div>
+
+<section id="ask">
+  <h2 id="askTitle">What do you want to know?</h2>
+  <form id="form">
+    <button type="button" id="mic" aria-label="Say your question"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg></button>
+    <input id="q" autocomplete="off" maxlength="180" placeholder="Why do cats purr?" aria-label="Your question" enterkeyhint="go">
+    <button id="go" type="submit">Go!</button>
+  </form>
+  <p id="note" role="status"></p>
+  <div id="quick"></div>
+  <div id="shelf" class="scroll" aria-label="Stories"></div>
+  <button id="never" type="button">Back to the story</button>
+</section>
+
+<section id="fin">
+  <p id="answer"></p>
+  <h2>Now I wonder...</h2>
+  <div id="next"></div>
+  <div class="row"><button id="again">Watch again</button><button id="home">Ask something else</button></div>
+</section>
+
+<dialog id="sheet">
+  <h2>For grown-ups</h2>
+  <p>Each question becomes a new episode, written and drawn by Claude on your account. Stories you have watched to the end are saved to the shelf, privately to you, and replay without writing anything new.</p>
+  <h3>Voices</h3>
+  <div id="voices"></div>
+  <p id="voiceNote"></p>
+  <h3>Saved stories</h3>
+  <ul id="saved"></ul>
+  <button id="shut">Done</button>
+</dialog>
+
+<script src="puppets.js"></script>
+<script src="pictures.js"></script>
+<script src="stage.js"></script>
+<script src="sound.js"></script>
+<script src="voice.js"></script>
+<script src="writer.js"></script>
+<script src="pilot.js"></script>
+<script src="director.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

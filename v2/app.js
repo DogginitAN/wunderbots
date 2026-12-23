@@ -1,0 +1,117 @@
+{
+const $ = id => document.getElementById(id), body = document.body, store = { get(k) { try { return JSON.parse(localStorage.getItem('wb-' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('wb-' + k, JSON.stringify(v)); } catch (e) {} } };
+const use = n => window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+const COL = { nova: '#7a3de0', bolt: '#1868d6', pip: '#157f3c', guest: '#c92347' }, CARD = ['#ffb3bd', '#a8e6cf', '#bcd9ff', '#ffe28a', '#dcc7ff'];
+let names = { nova: 'Nova', bolt: 'Bolt', pip: 'Pip', guest: 'Guest' }, words = [], choiceDone, now = null, saved = [], shelfRef = null, spare = null;
+const view = v => { body.dataset.view = v; };
+
+const stage = new Stage($('stage')), voice = new Voice(), sound = new Sound();
+stage.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ui = {
+  title() {}, named(id, n) { names[id] = n; },
+  caption(who, line) { const c = $('caption'); c.classList.add('up'); c.style.setProperty('--who', COL[who]); c.firstElementChild.textContent = names[who]; const p = c.lastElementChild; p.textContent = ''; let n = 0; words = line.split(' ').map(w => { const i = document.createElement('i'); i.textContent = w; p.append(i, ' '); const at = n / line.length; n += w.length + 1; return { i, at }; }); },
+  progress(k) { for (const w of words) if (k >= w.at) w.i.className = 'on'; },
+  choices(list) { const box = $('choices'); box.textContent = ''; box.classList.add('up'); this.list = list; list.forEach((c, i) => { const b = document.createElement('button'), s = document.createElement('span'), t = document.createElement('div'); s.textContent = c.icon; t.textContent = c.label; b.append(s, t); b.onclick = () => { if (!choiceDone || b.disabled) return; const f = choiceDone; choiceDone = null; f(c); }; box.append(b); }); return this.again(); },
+  again() { return new Promise(r => { choiceDone = r; }); },
+  glow(k) { [...$('choices').children].forEach((b, i) => b.classList.toggle('glow', i === k)); },
+  mark(c) { const b = $('choices').children[this.list.indexOf(c)]; this.glow(-1); if (b) { b.classList.add(c.ok ? 'yes' : 'no'); if (!c.ok) b.disabled = true; } },
+  clearChoices() { stage.asking = false; stage.layout(); $('choices').classList.remove('up'); $('choices').textContent = ''; choiceDone = null; },
+};
+const dir = new Director(stage, voice, sound, ui);
+
+for (const id of ['nova', 'bolt', 'pip']) stage.addActor(BOTS[id]);
+function clubhouse(home) {
+  dir.stop(); ui.clearChoices(); $('caption').classList.remove('up'); body.classList.remove('held');
+  if (stage.ride) stage.endRide(); stage.hideBoard(true); stage.dropGuest(); stage.setPlace('clubhouse'); stage.irisTo = 1; stage.camTo = { x: 0, y: 0, z: 1 };
+  stage.liftTo = home ? (stage.wide ? 128 : 190) : 0; stage.layout(); for (const p of stage.cast.values()) { p.mood = 'happy'; p.look = [0, 0]; }
+}
+function goHome() { if (now && now.script && now.script.cancel && !now.script.done) now.script.cancel(); now = null; clubhouse(true); sound.music(0); $('askTitle').textContent = 'What do you want to know?'; view('home'); drawShelf(); }
+
+// ---- playing a story
+async function perform(ep, from = 0) {
+  now = ep; view('show'); $('note').textContent = '';
+  const how = await dir.play(ep.script, { from, filler: ep.fresh ? filler : null, onBeat: (i, b) => { ep.i = i; $('hand').hidden = b.t === 'go' || b.t === 'guest' || b.t === 'end' || !sampler; if (b.t === 'meta') { ep.title = b.title; ep.icon = b.icon; } } });
+  if (how === 'stopped') return;
+  if (how === 'failed') return trouble(ep);
+  finish(ep);
+}
+function watch(ep) { clubhouse(); sound.wake(); sound.music(1, 0); perform({ q: ep.q, title: ep.title, icon: ep.icon, id: ep.id, script: new Script(ep.beats) }); }
+const FILL = [['pip', 'thinking', 'I will pack a snack.', 'nod'], ['bolt', 'silly', 'I bet I already know. It is cheese. The answer is always cheese.', 'dance'], ['nova', 'thinking', 'Let me look at the map.', null], ['bolt', 'excited', 'Watch this! I can stand on my head!', 'flip'], ['pip', 'shy', 'I found a map. It is a drawing of a duck.', 'shrug'], ['nova', 'excited', 'Nearly ready! Boots on, everybody!', 'jump'], ['bolt', 'worried', 'I have put both boots on one foot.', 'fall'], ['pip', 'happy', 'I like waiting. It is like a very slow surprise.', 'wobble']];
+let fillAt = Math.floor(Math.random() * 8);
+async function filler() { const [w, mood, line, act] = FILL[fillAt++ % FILL.length], b = { t: 'say', who: w, mood, line, act }; await dir.speak(b, () => dir.stageIt(b)); await dir.wait(.9); }
+let sampler = null; const sampleReady = use('sample').then(s => { sampler = s; $('hand').hidden = !s; return s; });
+
+async function ask(q) {
+  q = q.replace(/\s+/g, ' ').trim(); if (q.length < 3) { $('note').textContent = 'Tell the robots what you are wondering about.'; return; }
+  const old = [...BUILT_IN, ...saved].find(e => e.q.toLowerCase().replace(/\W/g, '') === q.toLowerCase().replace(/\W/g, '')); $('q').value = ''; $('q').blur(); if (old) return watch(old);
+  sound.wake(); clubhouse(); sound.music(1, 0); view('show'); $('hand').hidden = true;
+  const ep = now = { q, title: q, icon: '⭐', fresh: true, script: new Script() }, me = dir.run;
+  const intro = (async () => { const a = { t: 'say', who: 'nova', mood: 'excited', act: 'jump', line: /[?.!]$/.test(q) ? q : q + '?' }, b = { t: 'say', who: 'bolt', mood: 'surprised', act: 'spin', line: 'Ooh! I have always wondered that!' }; dir.ahead = new Map(); await dir.speak(a, () => dir.stageIt(a)); if (dir.run === me) await dir.speak(b, () => dir.stageIt(b)); })();
+  const s = sampler || await Promise.race([sampleReady, new Promise(r => setTimeout(() => r(null), 9000))]);
+  if (now !== ep) return; ep.script = s ? write(s, prompt(q)) : (() => { const x = new Script(); x.finish({ code: 'none' }); return x; })();
+  await intro; if (now !== ep || dir.run !== me) return; perform(ep);
+}
+function trouble(ep) {
+  const code = ep.script.err && ep.script.err.code; clubhouse(true); view('home'); drawShelf(); $('q').value = ep.q;
+  $('note').textContent = code === 'none' ? 'New stories only work when this page is open in Claude, signed in. You can still watch the ones on the shelf.' : code === 'not_granted' ? 'A grown-up needs to allow Claude to write stories. Press Go to be asked again.' : code === 'rate_limited' ? 'The robots are having a rest. Watch one from the shelf and try again in a little while.' : 'The robots got lost on the way. Press Go to try again.';
+  const p = stage.cast.get('bolt'); p.mood = 'worried'; p.act('shrug'); now = null;
+}
+async function finish(ep) {
+  const end = [...ep.script.beats].reverse().find(b => b.t === 'end') || {}; $('answer').textContent = end.answer || ''; const n = $('next'); n.textContent = '';
+  (end.next || []).forEach((x, i) => n.append(card(x.icon, x.q, '', i + 1, () => ask(x.q)))); $('fin').querySelector('h2').hidden = !(end.next || []).length;
+  $('caption').classList.remove('up'); stage.liftTo = stage.wide ? 215 : 260; stage.hideBoard(); stage.layout(); view('fin'); setTimeout(() => { if (body.dataset.view === 'fin') sound.music(1, stage.place ? PLACES[stage.place].key : 0); }, 4000);
+  if (ep.fresh && !end.cut && shelfRef) { ep.fresh = false; const id = 's' + Date.now(), doc = { q: ep.q, title: ep.title, icon: ep.icon, at: Date.now(), beats: JSON.stringify(ep.script.beats) }; ep.id = id; try { await shelfRef.doc(id).set(doc); } catch (e) { console.warn('save failed', e && e.code); } }
+}
+
+// ---- hand up: ask in the middle of a story
+function storySoFar(ep) { return ep.script.beats.slice(0, ep.i + 1).map(b => b.t === 'guest' ? `(${b.name} the guest arrives)` : b.t === 'go' ? `(they travel to ${b.to})` : b.line ? `${b.who}: ${b.line}` : '').filter(Boolean).join('\n').slice(-5000); }
+function handUp() { if (!now || dir.held && body.dataset.view !== 'show') return; dir.hold(true); sound.music(0); spare = now; $('askTitle').textContent = 'What are you wondering?'; view('hand'); }
+function handDown() { view('show'); sound.music(1, PLACES[stage.place].key); dir.hold(false); body.classList.remove('held'); spare = null; }
+async function aside(q) {
+  q = q.trim(); if (q.length < 3 || !sampler) return; $('q').value = ''; $('q').blur(); const ep = spare || now, at = ep.i; spare = null;
+  dir.stop(); ui.clearChoices(); stage.hideBoard(); body.classList.remove('held'); view('show'); sound.wake(); sound.music(1, PLACES[stage.place].key); $('hand').hidden = true;
+  const me = dir.run, a = { t: 'say', who: 'nova', mood: 'thinking', line: 'Hands up! Somebody has a question. ' + q }; dir.ahead = new Map(); const s = write(sampler, asidePrompt(q, ep.title, storySoFar(ep)), { aside: true });
+  await dir.speak(a, () => dir.stageIt(a)); if (dir.run !== me || now !== ep) return s.cancel();
+  const how = await dir.play(s, { filler, onBeat: () => {} }); if (how === 'stopped' || now !== ep) return s.cancel();
+  stage.hideBoard(); if (how === 'failed') { const b = { t: 'say', who: 'pip', mood: 'shy', line: 'I do not know that one yet. Let us ask again later.' }; await dir.speak(b, () => dir.stageIt(b)); if (now !== ep) return; }
+  perform(ep, at);
+}
+
+// ---- shelf
+function card(ic, text, small, i, fn) { const b = document.createElement('button'), s = document.createElement('span'), e = document.createElement('em'); s.textContent = ic; s.style.setProperty('--c', CARD[i % 5]); e.textContent = text; if (small) { const m = document.createElement('small'); m.textContent = small; e.append(m); } b.append(s, e); b.onclick = fn; return b; }
+const IDEAS = [['🐱', 'Why do cats purr?'], ['🌊', 'Why is the sea salty?'], ['🦴', 'What happened to the dinosaurs?'], ['😴', 'Why do I have to sleep?'], ['🌈', 'Where do rainbows go?'], ['✈️', 'How do planes stay up?'], ['🤧', 'Why do I sneeze?']];
+function drawShelf() { const s = $('shelf'); s.textContent = ''; let i = 0; for (const e of [...saved, ...BUILT_IN]) s.append(card(e.icon, e.title, 'Ready to watch', i++, () => watch(e))); for (const [ic, q] of IDEAS) if (!saved.some(e => e.q === q)) s.append(card(ic, q, '', i++, () => ask(q)));
+  const l = $('saved'); l.textContent = ''; if (!saved.length) { const li = document.createElement('li'); li.textContent = 'None yet.'; l.append(li); } for (const e of saved) { const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button'); t.textContent = e.title; b.textContent = 'Remove'; b.onclick = () => { if (b.textContent === 'Remove') { b.textContent = 'Really remove?'; return; } shelfRef.doc(e.id).delete().catch(() => { b.textContent = 'Could not remove'; }); }; li.append(t, b); l.append(li); } }
+(async () => { const [db, user] = await Promise.all([use('db'), use('user')]); if (!db || !user) return; try { const id = await user.id(); if (!id) return; shelfRef = db.collection('data/users/' + id); shelfRef.onSnapshot(snap => { saved = snap.docs.map(d => { const v = d.data(); try { return { id: d.id, q: String(v.q), title: String(v.title), icon: icon(v.icon), at: +v.at, beats: JSON.parse(v.beats).map(b => readBeat(JSON.stringify(b))).filter(Boolean) }; } catch (e) { return null; } }).filter(Boolean).sort((a, b) => b.at - a.at); drawShelf(); }, () => {}); } catch (e) {} })();
+use('tts').then(t => { voice.setClaude(t); $('voiceNote').textContent = t ? '' : 'Claude voices are not available here, so the robots use this device’s own voices.'; });
+
+// ---- voices for grown-ups
+{ const mine = store.get('voices') || {}; for (const id of ['nova', 'bolt', 'pip', 'guest']) { if (['airy', 'buttery', 'glassy', 'rounded'].includes(mine[id])) voice.cast[id].voice = mine[id]; const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('select'), h = document.createElement('button'); b.textContent = id === 'guest' ? 'Guests' : names[id]; s.id = 'v-' + id; s.setAttribute('aria-label', b.textContent + ' voice'); for (const v of ['airy', 'buttery', 'glassy', 'rounded']) s.append(new Option(v[0].toUpperCase() + v.slice(1), v, false, voice.cast[id].voice === v)); s.onchange = () => { voice.cast[id].voice = mine[id] = s.value; store.set('voices', mine); }; h.textContent = 'Hear it'; h.onclick = () => { voice.stop(); voice.queue(id, id === 'guest' ? 'Hello, my darlings. Mind the craters.' : `Hello! I am ${names[id]}!`); }; d.append(b, s, h); $('voices').append(d); } }
+
+// ---- microphone
+const Rec = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
+$('mic').onclick = () => { if (rec) { rec.stop(); return; } voice.stop(); sound.wake(); const no = () => { $('note').textContent = 'Tap the box, then the microphone on the keyboard, and say your question.'; $('q').focus(); }; if (!Rec) return no();
+  let heard = '', bad = false; rec = new Rec(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false; $('mic').classList.add('on'); $('note').textContent = ''; for (const p of stage.cast.values()) p.mood = 'surprised';
+  rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(' '); $('q').value = heard; }; rec.onerror = e => { bad = e.error !== 'no-speech' && e.error !== 'aborted'; }; rec.onend = () => { rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (bad) no(); else if (heard.trim().length > 2) submit(heard); else $('note').textContent = 'I did not hear that. Try again!'; };
+  try { rec.start(); } catch (e) { rec = null; $('mic').classList.remove('on'); no(); } };
+const submit = q => body.dataset.view === 'hand' ? aside(q) : ask(q);
+$('form').onsubmit = e => { e.preventDefault(); sound.wake(); submit($('q').value); };
+for (const t of ['But why?', 'What does that mean?', 'Show me again']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => aside(t); $('quick').append(b); }
+$('back').onclick = goHome; $('home').onclick = goHome; $('hand').onclick = handUp; $('never').onclick = handDown; $('again').onclick = () => { const b = now.script.beats; watch({ ...now, beats: b }); };
+$('pause').onclick = () => { const h = !dir.held; dir.hold(h); body.classList.toggle('held', h); $('pause').setAttribute('aria-label', h ? 'Play' : 'Pause'); sound.music(h ? 0 : 1, PLACES[stage.place].key); };
+$('grown').onclick = () => $('sheet').showModal(); $('shut').onclick = () => { voice.stop(); $('sheet').close(); };
+
+// ---- tickles on the home screen
+const HI = { nova: ['I am Nova! What shall we find out today?', 'wave'], bolt: ['I am Bolt! That tickles!', 'dance'], pip: ['Oh. Hello. I am Pip.', 'wave'] };
+$('stage').addEventListener('pointerdown', e => { sound.wake(); const g = e.target.closest('.puppet'); if (!g || !['home', 'fin'].includes(body.dataset.view)) return; const p = stage.cast.get(g.dataset.id), h = HI[g.dataset.id]; sound.play('boing'); if (!p) return; p.mood = 'excited'; p.act(h ? h[1] : 'wobble'); if (!h || body.dataset.view !== 'home') return; voice.stop(); dir.ahead = new Map(); dir.speak({ t: 'say', who: p.id, line: h[0] }).then(() => { p.mood = 'happy'; }); });
+$('stage').addEventListener('pointermove', e => { if (body.dataset.view !== 'home') return; const x = (e.clientX / innerWidth - .5) * 2; for (const p of stage.cast.values()) p.look = [clamp(x * 1.6 - p.x / 420, -1, 1), clamp((e.clientY / innerHeight - .45) * 1.6, -1, 1)]; });
+
+document.addEventListener('visibilitychange', () => { if (document.hidden && body.dataset.view === 'show' && !dir.held) $('pause').click(); });
+const ro = new ResizeObserver(() => stage.fit()); ro.observe($('stage'));
+let last = performance.now(), idle = 3;
+const frame = t => { const dt = Math.min(.05, (t - last) / 1000); last = t; const frozen = dir.held && (body.dataset.view === 'show' || body.dataset.view === 'hand'); dir.tick(dt); if (!frozen) for (let k = 0, n = dt > .02 ? 2 : 1; k < n; k++) stage.update(dt / n);
+  if (body.dataset.view === 'home' && (idle -= dt) < 0) { idle = 3 + Math.random() * 4; const p = [...stage.cast.values()][Math.floor(Math.random() * 3)]; if (p && !p.talk) p.act(['jump', 'wave', 'wobble', 'dance', 'spin', 'nod'][Math.floor(Math.random() * 6)]); }
+  requestAnimationFrame(frame); };
+clubhouse(true); stage.layout(true); drawShelf(); requestAnimationFrame(frame);
+window.wb = { stage, dir, voice, sound, ask, watch }; // for poking at from the console
+}
