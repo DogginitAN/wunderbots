@@ -37,7 +37,8 @@ class Voice {
   }
   async playClip(j, c) {
     const el = this.el; j.marks = c.marks; j.est = c.secs * 1000; this.clip = j;
-    const over = v => { el.onended = el.onerror = null; clearTimeout(j.dog); if (this.clip === j) this.clip = null; j.end(v); };
+    // A finished line stays up a moment, and a one-word line at least 1.2 seconds, so its words can be seen.
+    const over = v => { el.onended = el.onerror = null; clearTimeout(j.dog); if (this.clip === j) this.clip = null; if (v === 'cut') { clearTimeout(j.t); return j.end(v); } j.t = setTimeout(() => j.end(v), Math.max(250, 1200 - j.est)); };
     j.fin = v => { if (v === 'cut') el.pause(); over(v); };
     el.onended = () => over('ok'); el.onerror = () => over('ok'); el.src = c.url;
     try { await el.play(); } catch (e) { if (j.cut) return true; el.onended = el.onerror = null; j.fin = null; if (this.clip === j) this.clip = null; return false; }

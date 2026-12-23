@@ -15,6 +15,7 @@ WHAT MAKES IT GOOD
 - Every idea is explained with something she can touch or do: bath toys, blankets, bouncing on a bed, car windows, toast.
 - At most ONE science word in the whole episode. Celebrate it, say what it means, move on.
 - Lines are spoken aloud. Under 20 words each, short sentences, everyday words, natural speech. No emoji, sound-effect spelling longer than one word, brackets or stage directions in lines.
+- Every line is a finished sentence, because only one line is on screen at a time. Never trail off with dots, and never let another robot finish the sentence in the next line.
 - Show, do not tell. If someone says the wind blew, somebody falls over. Use act, pop and sfx for real comic timing, on about half the lines. Never the same act twice in a row.
 - The jokes come from character. Set something up early and pay it off at the end.
 - Never talk down, never lecture, no "great question!". Never mention being an AI.
