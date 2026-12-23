@@ -27,7 +27,7 @@ class Director {
   // After a ride the guest only comes along if the script gives it something to say there.
   comesAlong(script, i) { if (!this.met) return false; for (const b of script.beats.slice(i + 1)) { if (b.t === 'go' || b.t === 'guest') return false; if (b.who === 'guest') return true; } return false; }
   hold(on) { this.held = on; this.voice.hold(on); }
-  stop() { this.run++; this.script = null; this.voice.studio.forget(); this.held = false; this.voice.hold(false); this.voice.stop(); this.speaking = null; this.ahead = new Map(); this.timers.splice(0).forEach(t => t.r()); }
+  stop() { this.run++; this.script = null; this.voice.studio.forget(); this.held = false; this.voice.stop(); this.voice.hold(false); this.speaking = null; this.ahead = new Map(); this.timers.splice(0).forEach(t => t.r()); }
   line(b) { let j = this.ahead.get(b); if (!j) { j = this.voice.queue(b.who, b.line); this.ahead.set(b, j); } return j; }
   async speak(b, onStart) {
     if (!b.line) { onStart && onStart(); return; }

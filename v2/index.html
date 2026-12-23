@@ -20,7 +20,7 @@
   <h1>Wunderbots</h1>
   <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="bars" d="M8 5v14M16 5v14"/><path class="tri" d="M8 5l11 7-11 7z"/></svg></button>
   <button id="hand"><svg viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 013 0v5V4.500a1.500 1.500 0 013 0V11V6a1.500 1.500 0 013 0v8c0 4-2 7-6 7-3 0-4.500-2-6.500-5.500-.8-1.500 1-2.500 2-1.300z"/></svg><span>I have a question</span></button>
-  <button id="grown" aria-haspopup="dialog">Grown-ups</button>
+  <button id="grown" aria-haspopup="dialog" aria-label="Grown-ups: press and hold">Grown-ups</button>
 </header>
 
 <div id="caption" aria-live="off"><b></b><p></p></div>
@@ -30,17 +30,19 @@
   <h2 id="askTitle">What do you want to know?</h2>
   <form id="form">
     <button type="button" id="mic" aria-label="Say your question"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg></button>
-    <input id="q" autocomplete="off" maxlength="180" placeholder="Why do cats purr?" aria-label="Your question" enterkeyhint="go">
+    <input id="q" autocomplete="off" maxlength="180" placeholder="Ask me anything!" aria-label="Your question" enterkeyhint="go">
     <button id="go" type="submit">Go!</button>
   </form>
   <p id="note" role="status"></p>
   <div id="quick"></div>
-  <div id="shelf" class="scroll" aria-label="Stories"></div>
+  <div id="rack"><div id="shelf" class="scroll" aria-label="Stories"></div>
+    <button id="less" class="slide" type="button" aria-label="Earlier stories" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="more" class="slide" type="button" aria-label="More stories" hidden><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
   <button id="never" type="button">Back to the story</button>
 </section>
 
 <section id="fin">
-  <p id="answer"></p>
+  <div id="told"><p id="answer"></p><button id="retell" class="say" aria-label="Read aloud"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/></svg></button></div>
   <h2>Now I wonder...</h2>
   <div id="next"></div>
   <div class="row"><button id="again">Watch again</button><button id="home">Ask something else</button></div>
@@ -48,7 +50,7 @@
 
 <dialog id="sheet">
   <h2>For grown-ups</h2>
-  <p id="byline">Each question becomes a new episode, written and drawn by Claude on your account. Stories you have watched to the end are saved to the shelf, privately to you, and replay without writing anything new.</p>
+  <p id="byline">Each question becomes a new episode, written and drawn by Claude on your account. Finished stories are saved to the shelf, privately to you, and replay without writing anything new.</p>
   <h3>Voices</h3>
   <label class="swap"><input type="checkbox" id="studio"> Use ElevenLabs voices for new stories</label>
   <p id="studioNote"></p>

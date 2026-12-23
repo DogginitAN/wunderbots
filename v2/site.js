@@ -8,7 +8,7 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
     if (r.ok) return r; let code = 'failed'; try { code = (await r.json()).code || code; } catch (e) {} throw { code };
   };
   const post = (path, data, init) => call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data), ...init });
-  const hello = call('hello').then(r => r.json()).catch(e => ({ code: e.code }));
+  const greet = () => call('hello').then(r => r.json()).catch(e => ({ code: e.code })); let hello = greet();
 
   const sample = async (_, { signal, onText, ask }) => {
     const r = await post('story', ask, { signal }), rd = r.body.getReader(), dec = new TextDecoder(); let text = '';
@@ -34,7 +34,7 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
     await list();
     for (const [id, v] of await local()) {
       const up = online.stories.find(c => c.id === id); if (up && up.clips > Object.keys(JSON.parse(v.audio || '{}')).length) { await bring(id); await list(); continue; } if (online.gone.includes(id) || up && v.sent === v.audio.length) continue;
-      const sent = await send(id, v, up); if (sent) await act('readwrite', s => s.put({ ...v, sent: v.audio.length }, id));
+      const sent = await send(id, v, up); if (sent) { const now = await act('readonly', s => s.get(id)); if (now) await act('readwrite', s => s.put({ ...now, sent: v.audio.length }, id)); } // it may have gained recordings meanwhile
     }
   }
   // A story goes up as one file of lines and pictures, and its recordings packed end to end. The spoken title travels with the story so it can be heard at once.
@@ -94,7 +94,7 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
 
   document.body.classList.add('site');
   return {
-    hello, listen, bring, sounds,
+    get hello() { return hello; }, ask() { return hello = greet(); }, listen, bring, sounds,
     speak: (voice, text, tone) => post('speak', { voice, text, tone }).then(r => r.json()),
     use: async n => { if (n === 'user') return { id: async () => 'me' }; if (n === 'db') return { collection: () => shelf }; if (n === 'sample') { const h = await hello; return h.stories ? sample : null; } return null; },
   };

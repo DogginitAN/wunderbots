@@ -26,3 +26,7 @@ Sound: `audio/` has the title song, four looping tunes and one file with all the
 Saved stories: a finished story is kept in the browser and copied to a private Vercel Blob store (`lib/store.js`; the store adds `BLOB_READ_WRITE_TOKEN` to the project by itself). Each story is `stories/ID/story.json` plus one or two packs of recordings, and `shelf.json` lists them all. Stories that a device made while offline are copied up the next time it opens the page. Removing a story removes it everywhere. Without a store the site still works and keeps stories on the device only. To try it locally, set `WB_STORE_DIR` to a folder.
 
 Covers: `covers.js` draws a story's guest, in the place it lives, as the picture on its card. The speaker on a card has Nova read the title. That line is recorded once and then kept with the story.
+
+Talking outside a story: `tell()` in `app.js` has a robot read a list of lines while the matching button lights up. It is used for the welcome, the question screen, the end screen and every message in `SAY`. Those lines are recorded in advance in `voices.mp3` (listed in `clips.js`), so they cost nothing. Change the words of one and it needs a new recording. The answer and the new questions at the end of a story are recorded with the story.
+
+A new story goes on the shelf as soon as it is fully written, also when she leaves halfway. The bar on its cover shows how far she got, and opening it carries on from the start of that scene. Grown-ups opens after a press of a second and a half.

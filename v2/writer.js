@@ -92,9 +92,9 @@ function readBeat(line) {
 }
 // A growing list of beats the director can wait on.
 class Script {
-  constructor(beats) { this.beats = beats || []; this.done = !!beats; this.waiters = []; }
+  constructor(beats) { this.beats = beats || []; this.done = !!beats; this.waiters = []; this.whole = new Promise(r => { this.told = r; }); }
   push(b) { this.beats.push(b); this.wake(); }
-  finish(err) { if (this.done) return; this.done = true; this.err = err; this.wake(); }
+  finish(err) { if (this.done) return; this.done = true; this.err = err; this.wake(); this.told(!err && this.beats.some(b => b.t === 'end' && !b.cut)); }
   wake() { this.waiters.splice(0).forEach(f => f()); }
   async at(i) { while (i >= this.beats.length && !this.done) await new Promise(r => this.waiters.push(r)); return this.beats[i] || null; }
 }

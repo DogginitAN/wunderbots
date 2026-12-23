@@ -2,7 +2,7 @@
 class Voice {
   constructor() {
     this.cast = { nova: { voice: 'airy', rate: 1.05 }, bolt: { voice: 'rounded', rate: 1.16 }, pip: { voice: 'glassy', rate: .96 }, guest: { voice: 'buttery', rate: 1 } };
-    this.pitch = { nova: 1.35, bolt: .95, pip: 1.75, guest: .75 }; this.jobs = new Map(); this.mode = 'device'; this.n = 0; this.studio = new Studio(); this.guest = 'showman'; this.el = new Audio(); this.el.preload = 'auto'; this.el.setAttribute('playsinline', '');
+    this.pitch = { nova: 1.35, bolt: .95, pip: 1.75, guest: .75 }; this.jobs = new Map(); this.mode = 'device'; this.n = 0; this.studio = new Studio(); this.guest = 'showman'; this.el = new Audio(); this.el.preload = 'auto'; this.el.setAttribute('playsinline', ''); this.aside = new Audio(); this.aside.setAttribute('playsinline', '');
   }
   setClaude(t) {
     if (!t) return; this.t = t; this.mode = 'claude';
@@ -12,12 +12,19 @@ class Voice {
   // iPads only let sound start from a tap, and only for a player that has already played once, so one player is reused for every clip.
   unlock() {
     if (!this.spoke && window.speechSynthesis) { this.spoke = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} } // the device's own voice also needs one go inside a tap
+    if (!this.asideOpen && !this.saying) { this.aside.src = SILENCE; this.aside.play().then(() => { this.asideOpen = true; }, () => {}); }
     if (this.open || this.clip) return; this.el.src = SILENCE; const p = this.el.play(); if (p) p.then(() => { this.open = true; }, () => {});
   }
+  // Says one line outside the story, on a player of its own, so a paused story keeps its place. Resolves when it is over.
+  async say(who, text) {
+    this.hush(); const me = this.saying = {}; this.prep(who, text); const c = await this.studio.get(this.key(who, text)); if (!c || this.saying !== me) return;
+    await new Promise(r => { me.end = r; this.aside.onended = this.aside.onerror = r; this.aside.src = c.url; this.aside.play().catch(r); });
+  }
+  hush() { const s = this.saying; this.saying = null; if (s && s.end) { this.aside.pause(); s.end(); } }
   key(who, text) { return (who === 'guest' ? this.guest : who) + '|' + this.clean(text); }
   // Have a line recorded ahead of time.
   prep(who, text, mood, how) { if (text) { const t = this.clean(text); this.studio.ask(who === 'guest' ? this.guest : who, t, HOW[how] || TONE[mood] || TONE.happy); } }
-  prepBeat(b) { if (b.line) this.prep(b.who, b.line, b.mood, b.how); if (b.t === 'ask') for (const c of b.choices) { this.prep(b.who, c.label + '?', 'thinking'); if (c.reply) this.prep(b.who, c.reply, c.ok ? 'excited' : 'silly'); } }
+  prepBeat(b) { if (b.line) this.prep(b.who, b.line, b.mood, b.how); if (b.t === 'ask') for (const c of b.choices) { this.prep(b.who, c.label + '?', 'thinking'); if (c.reply) this.prep(b.who, c.reply, c.ok ? 'excited' : 'silly'); } if (b.t === 'end') { this.prep('nova', b.answer); for (const n of b.next || []) this.prep('nova', n.q, 'thinking'); } }
   waiting(b) { return !!b.line && this.studio.pending(this.key(b.who, b.line)); }
   clean(s) { return String(s).replace(/[*_#<>{}\[\]\\]/g, '').replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim().slice(0, 600); }
   // Queue a line early so there is no gap before it. started/done always settle.
@@ -42,7 +49,7 @@ class Voice {
     j.fin = v => { if (v === 'cut') el.pause(); over(v); };
     el.onended = () => over('ok'); el.onerror = () => over('ok'); el.src = c.url;
     try { await el.play(); } catch (e) { if (j.cut) return true; el.onended = el.onerror = null; j.fin = null; if (this.clip === j) this.clip = null; return false; }
-    if (j.cut) { el.pause(); return true; }
+    if (j.cut) { if (!this.clip) el.pause(); return true; }
     this.open = true; j.live = true; j.go(); if (this.held) el.pause();
     const guard = () => { j.dog = setTimeout(() => this.held ? guard() : over('ok'), j.est + 4000); }; guard();
     return true;
@@ -70,7 +77,7 @@ class Voice {
       j.t = setTimeout(() => { if (!j.began) { j.go(); j.t = setTimeout(() => fin('ok'), j.est); } }, 3000); this.utter = u; S.speak(u);
     }));
   }
-  stop() { this.last = null; for (const j of [...this.jobs.values()]) { j.cut = true; clearTimeout(j.dog); clearTimeout(j.t); } if (this.t) try { this.t.stop(); } catch (e) {} if (window.speechSynthesis) speechSynthesis.cancel(); for (const j of [...this.jobs.values()]) j.fin ? j.fin('cut') : j.end('cut'); }
+  stop() { this.last = null; for (const j of [...this.jobs.values()]) { j.cut = true; clearTimeout(j.dog); clearTimeout(j.t); } if (this.t) try { this.t.stop(); } catch (e) {} if (window.speechSynthesis) speechSynthesis.cancel(); for (const j of [...this.jobs.values()]) j.fin ? j.fin('cut') : j.end('cut'); this.el.pause(); }
   hold(on) { this.held = on; if (this.clip) { on ? this.el.pause() : this.el.play().catch(() => {}); } try { if (this.mode === 'claude') on ? this.t.pause() : this.t.resume(); else if (window.speechSynthesis) on ? speechSynthesis.pause() : speechSynthesis.resume(); } catch (e) {} }
   // how far through the line we are, 0..1, plus a mouth shape for the letter being said
   progress(j) { if (!j.began) return 0;
