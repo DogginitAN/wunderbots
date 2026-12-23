@@ -10,7 +10,7 @@ export async function eleven(path, init) {
     if (r.status === 429 && i < 3) { await nap(700 * (i + 1)); continue; }
     console.error('elevenlabs', path, r.status, said);
     const e = new Error('elevenlabs ' + r.status); e.status = r.status;
-    e.code = /quota|credit/i.test(said) ? 'voice_credit' : /voice/i.test(said) && (r.status === 404 || r.status === 400) ? 'no_voice' : r.status === 401 || r.status === 403 ? 'voice_key' : r.status === 429 ? 'rate_limited' : 'failed';
+    e.code = /invalid_api_key|api_key_id|missing_permissions/i.test(said) ? 'voice_key' : /quota|credit/i.test(said) ? 'voice_credit' : /voice/i.test(said) && (r.status === 404 || r.status === 400) ? 'no_voice' : r.status === 401 || r.status === 403 ? 'voice_key' : r.status === 429 ? 'rate_limited' : 'failed';
     throw e;
   }
 }
