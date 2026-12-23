@@ -4,9 +4,12 @@
 <meta charset="utf-8">
 <title>Wunderbots</title>
 <meta name="claude:search" content="An interactive cartoon show for young children. Ask any question and three little robots, Nova, Bolt and Pip, travel by rocket or submarine to find the answer in a freshly written animated episode with voices, moving pictures and picture choices. Bright paper-cartoon look. Also known as a story maker, kids science show or question show.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Titan+One&display=swap">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wunderbots">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-view="home">
@@ -45,13 +48,13 @@
 
 <dialog id="sheet">
   <h2>For grown-ups</h2>
-  <p>Each question becomes a new episode, written and drawn by Claude on your account. Stories you have watched to the end are saved to the shelf, privately to you, and replay without writing anything new.</p>
+  <p id="byline">Each question becomes a new episode, written and drawn by Claude on your account. Stories you have watched to the end are saved to the shelf, privately to you, and replay without writing anything new.</p>
   <h3>Voices</h3>
-  <label class="swap"><input type="checkbox" id="studio"> Use my ElevenLabs voices for new stories</label>
+  <label class="swap"><input type="checkbox" id="studio"> Use ElevenLabs voices for new stories</label>
   <p id="studioNote"></p>
-  <p>When ElevenLabs is off or cannot be reached, these Claude voices step in:</p>
-  <div id="voices"></div>
-  <p id="voiceNote"></p>
+  <p class="inClaude">When ElevenLabs is off or cannot be reached, these Claude voices step in:</p>
+  <div id="voices" class="inClaude"></div>
+  <p id="voiceNote" class="inClaude"></p>
   <h3>Saved stories</h3>
   <ul id="saved"></ul>
   <button id="shut">Done</button>
@@ -67,6 +70,7 @@
 <script src="writer.js"></script>
 <script src="pilot.js"></script>
 <script src="director.js"></script>
+<script src="site.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

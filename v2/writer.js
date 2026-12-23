@@ -81,11 +81,11 @@ class Script {
   wake() { this.waiters.splice(0).forEach(f => f()); }
   async at(i) { while (i >= this.beats.length && !this.done) await new Promise(r => this.waiters.push(r)); return this.beats[i] || null; }
 }
-function write(sample, text, { aside } = {}) {
+function write(sample, text, { aside, ask } = {}) {
   const s = new Script(), ctl = new AbortController(); let used = 0;
   const eat = (all, last) => { let k; while ((k = all.indexOf('\n', used)) >= 0) { const b = readBeat(all.slice(used, k)); used = k + 1; if (b) s.push(b); } if (last && used < all.length) { const b = readBeat(all.slice(used)); used = all.length; if (b) s.push(b); } };
   s.cancel = () => ctl.abort();
-  sample(text, { signal: ctl.signal, cache: false, modelTier: 'default', onText: ({ text }) => eat(text, false) }).then(r => {
+  sample(text, { signal: ctl.signal, cache: false, modelTier: 'default', ask, onText: ({ text }) => eat(text, false) }).then(r => {
     eat(r.text, true); if (aside) s.beats = s.beats.filter(b => b.t === 'say' || b.t === 'draw');
     else if (s.beats.length > 5 && !s.beats.some(b => b.t === 'end')) s.push({ t: 'end', who: 'nova', mood: 'proud', line: 'And that is what we found out!', answer: '', next: [], cut: true });
     s.finish(s.beats.length ? null : { code: 'empty' });

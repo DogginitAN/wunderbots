@@ -10,7 +10,7 @@ const GUEST_VOICES = ['granny', 'grandpa', 'loud', 'quirky', 'bold', 'bubbly', '
 const HOW = { giggles: 'giggles', laughs: 'laughs', whispers: 'whispers', gasps: 'gasps', sighs: 'sighs', sings: 'singing', slowly: 'slowly', shouts: 'shouting' };
 const TONE = { happy: 'warmly', excited: 'excited', thinking: 'curious', surprised: 'surprised', explaining: 'warmly', silly: 'mischievously', shy: 'softly', worried: 'nervous', proud: 'proudly', grumpy: 'annoyed' };
 
-const NO = ['server_not_found', 'not_in_manifest', 'not_granted', 'approval_required', 'cancelled', 'consent_required', 'needs_auth', 'blocked_by_policy', 'capability_disabled', 'capability_removed', 'self_only'];
+const NO = ['server_not_found', 'not_in_manifest', 'not_granted', 'approval_required', 'cancelled', 'consent_required', 'needs_auth', 'blocked_by_policy', 'capability_disabled', 'capability_removed', 'self_only', 'no_key', 'not_set_up', 'voice_key', 'voice_credit'];
 
 class Studio {
   constructor() { this.clips = new Map(); this.queue = []; this.busy = 0; this.waiting = new Map(); this.ready = []; this.misses = 0; this.made = 0; 
@@ -18,7 +18,8 @@ class Studio {
     for (const k in CLIPS) { const [at, size, secs, marks] = CLIPS[k], p = all.then(b => { const c = b && { url: URL.createObjectURL(new Blob([b.slice(at, at + size)], { type: 'audio/mpeg' })), secs, marks }; if (c) this.clips.set(k, c); else this.clips.delete(k); return c; }); this.clips.set(k, p); }
   }
   open(mcp) { this.mcp = mcp; }
-  get on() { return !!this.mcp && !this.off && this.wanted !== false; }
+  openDirect(speak) { this.direct = speak; }                               // on our own website: one call per line, answered with the sound
+  get on() { return !!(this.mcp || this.direct) && !this.off && this.wanted !== false; }
   get(key) { return this.clips.get(key) || null; }                       // a clip, a promise of one, or null
   pending(key) { return this.clips.get(key) instanceof Promise; }
   // Ask for a line. Never asks twice for the same one, because each ask costs credits.
@@ -41,9 +42,16 @@ class Studio {
   }
   newShow() { this.misses = 0; this.flow = null; if (!NO.includes(this.why)) this.off = false; } // a refusal sticks until the page is reloaded
   async pump() {
+    if (this.direct) { while (this.queue.length && this.busy < 4) { this.busy++; this.recordDirect(this.queue.shift()).finally(() => { this.busy--; this.pump(); }); } return; }
     if (!this.flow && this.queue.length) this.flow = this.call('creative_create_flow', { name: 'Wunderbots episode' }).then(p => p.flow_id, e => { this.fail(e); this.flow = null; return null; });
     const flow = await this.flow; if (!flow) { this.forget(); return; }
     while (this.queue.length && this.busy < 4) { this.busy++; this.record(this.queue.shift(), flow).finally(() => { this.busy--; if (this.queue.length) this.pump(); }); }
+  }
+  async recordDirect(job) {
+    try {
+      const r = await this.direct(job.voice, job.text, job.tone), b = new Blob([Uint8Array.from(atob(r.audio), c => c.charCodeAt(0))], { type: 'audio/mpeg' }), last = (r.words || []).at(-1), secs = r.secs || last && last.end || 2;
+      const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); this.made++; keep(id, b); job.done({ url: URL.createObjectURL(b), secs, marks: marksOf(job.text, r.words, secs), id, flow: 'website' });
+    } catch (e) { this.fail(e); job.done(null); }
   }
   async record(job, flow) {
     try {
@@ -95,6 +103,7 @@ class Studio {
     const need = []; for (const k in notes || {}) { if (this.clips.has(k)) continue; const [id, flow, secs, marks] = notes[k]; const n = { k, id, flow, secs, marks }; this.clips.set(k, new Promise(r => n.done = c => { if (c) this.clips.set(k, c); else this.clips.delete(k); r(c); })); need.push(n); }
     const give = (n, b) => n.done(b ? { url: URL.createObjectURL(b), secs: n.secs, marks: n.marks, id: n.id, flow: n.flow } : null), far = [];
     for (const n of need) { const b = await kept(n.id); if (b) give(n, b); else far.push(n); }
+    if (this.direct && this.on) { for (const n of far.splice(0)) { const at = n.k.indexOf('|'); this.queue.push({ key: n.k, voice: n.k.slice(0, at), text: n.k.slice(at + 1), tone: 'warmly', done: n.done }); } this.pump(); } // the device threw the recordings away, so make them again
     while (far.length) { const flow = far[0].flow, set = far.filter(n => n.flow === flow).slice(0, 8); for (const n of set) far.splice(far.indexOf(n), 1); if (!this.on) { set.forEach(n => give(n)); continue; }
       try { const got = await this.fetchClips(flow, set.map(n => n.id)); set.forEach((n, i) => { if (got[i]) keep(n.id, got[i]); give(n, got[i]); }); } catch (e) { this.fail(e); set.forEach(n => give(n)); } }
   }

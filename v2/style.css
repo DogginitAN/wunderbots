@@ -1,3 +1,6 @@
+@font-face{font-family:'Andika';font-weight:400;font-display:swap;src:url(fonts/andika-400.woff2) format('woff2')}
+@font-face{font-family:'Andika';font-weight:700;font-display:swap;src:url(fonts/andika-700.woff2) format('woff2')}
+@font-face{font-family:'Titan One';font-weight:400;font-display:swap;src:url(fonts/titan-one.woff2) format('woff2')}
 :root{color-scheme:light;--ink:#241a3b;--paper:#fff6e8;--hot:#ff4f6d;--sun:#ffd43b;--sea:#0f7f8f}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -91,3 +94,4 @@ select{font:16px Andika,sans-serif;height:48px;border-radius:12px;border:2px sol
 @media(max-width:640px){h1{padding-left:0;margin-left:0;-webkit-text-stroke-width:9px;font-size:42px}#grown{margin-left:auto}#hand span{display:none}#hand{padding:0;width:60px}#mic{width:64px;height:64px}#go{height:58px;padding:0 20px;font-size:22px}#choices{gap:10px;padding:84px 12px 0}#choices button{padding:14px 8px}#next button{flex-basis:100%;min-height:68px}#fin{max-height:74%;overflow:auto}}
 @media(max-height:560px){#shelf{display:none}#mic{width:60px;height:60px}}
 @media(prefers-reduced-motion:reduce){#choices button,#mic.on{animation:none}}
+.site .inClaude{display:none}

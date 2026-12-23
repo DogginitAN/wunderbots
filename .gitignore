@@ -3,3 +3,4 @@ __pycache__/
 .env
 server.log
 test_output.json
+node_modules/

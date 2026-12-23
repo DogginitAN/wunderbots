@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id), body = document.body, store = { get(k) { try { return JSON.parse(localStorage.getItem('wb-' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('wb-' + k, JSON.stringify(v)); } catch (e) {} } };
-const use = n => window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+const use = n => SITE ? SITE.use(n) : window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
 const COL = { nova: '#7a3de0', bolt: '#1868d6', pip: '#157f3c', guest: '#c92347' }, CARD = ['#ffb3bd', '#a8e6cf', '#bcd9ff', '#ffe28a', '#dcc7ff'];
 let names = { nova: 'Nova', bolt: 'Bolt', pip: 'Pip', guest: 'Guest' }, words = [], choiceDone, now = null, saved = [], shelfRef = null, spare = null;
 const view = v => { body.dataset.view = v; };
@@ -49,14 +49,15 @@ async function ask(q) {
   const ep = now = { q, title: q, icon: '⭐', fresh: true, script: new Script() }, me = dir.run;
   voice.studio.newShow(); const intro = (async () => { const a = { t: 'say', who: 'nova', mood: 'excited', act: 'jump', line: /[?.!]$/.test(q) ? q : q + '?' }, b = { t: 'say', who: 'bolt', mood: 'surprised', act: 'spin', line: 'Ooh! I have always wondered that!' }; dir.ahead = new Map(); voice.prepBeat(a); await dir.ready(a, me, filler); if (dir.run !== me) return; await dir.speak(a, () => dir.stageIt(a)); if (dir.run === me) await dir.speak(b, () => dir.stageIt(b)); })();
   const s = sampler || await Promise.race([sampleReady, new Promise(r => setTimeout(() => r(null), 9000))]);
-  if (now !== ep) return; ep.script = s ? write(s, prompt(q)) : (() => { const x = new Script(); x.finish({ code: 'none' }); return x; })();
+  if (now !== ep) return; ep.script = s ? write(s, prompt(q), { ask: { q } }) : (() => { const x = new Script(); (SITE ? SITE.hello : Promise.resolve({})).then(h => x.finish({ code: h.code || 'none' })); return x; })();
   await intro; if (now !== ep || dir.run !== me) return; perform(ep);
 }
 function trouble(ep) {
   const code = ep.script.err && ep.script.err.code; clubhouse(true); view('home'); drawShelf(); $('q').value = ep.q;
-  $('note').textContent = code === 'none' ? 'New stories only work when this page is open in Claude, signed in. You can still watch the ones on the shelf.' : code === 'not_granted' ? 'A grown-up needs to allow Claude to write stories. Press Go to be asked again.' : code === 'rate_limited' ? 'The robots are having a rest. Watch one from the shelf and try again in a little while.' : 'The robots got lost on the way. Press Go to try again.';
+  $('note').textContent = SITE ? siteTrouble(code) : code === 'none' ? 'New stories only work when this page is open in Claude, signed in. You can still watch the ones on the shelf.' : code === 'not_granted' ? 'A grown-up needs to allow Claude to write stories. Press Go to be asked again.' : code === 'rate_limited' ? 'The robots are having a rest. Watch one from the shelf and try again in a little while.' : 'The robots got lost on the way. Press Go to try again.';
   const p = stage.cast.get('bolt'); p.mood = 'worried'; p.act('shrug'); now = null;
 }
+const siteTrouble = code => ({ no_key: 'New stories need the private link. Ask a grown-up to open it again.', daily_limit: 'The robots are sleepy! New stories come back tomorrow. You can still watch the ones on the shelf.', rate_limited: 'The robots are having a rest. Watch one from the shelf and try again in a little while.', no_credit: 'A grown-up needs to look at this: the story credits have run out.', claude_key: 'A grown-up needs to look at this: the Claude key is not working.', offline: 'The robots cannot reach the internet. Watch one from the shelf!', none: 'New stories are not switched on yet. You can watch the ones on the shelf.' })[code] || 'The robots got lost on the way. Press Go to try again.';
 async function finish(ep) {
   const end = [...ep.script.beats].reverse().find(b => b.t === 'end') || {}; $('answer').textContent = end.answer || ''; const n = $('next'); n.textContent = '';
   (end.next || []).forEach((x, i) => n.append(card(x.icon, x.q, '', i + 1, () => ask(x.q)))); $('fin').querySelector('h2').hidden = !(end.next || []).length;
@@ -73,7 +74,7 @@ function handDown() { view('show'); sound.music(1, PLACES[stage.place].key); dir
 async function aside(q) {
   q = q.trim(); if (q.length < 3 || !sampler) return; $('q').value = ''; $('q').blur(); const ep = spare || now, at = ep.i; spare = null;
   dir.stop(); ui.clearChoices(); stage.hideBoard(); body.classList.remove('held'); view('show'); wake(); sound.music(1, PLACES[stage.place].key); $('hand').hidden = true;
-  const me = dir.run, a = { t: 'say', who: 'nova', mood: 'thinking', line: 'Hands up! Somebody has a question. ' + q }; dir.ahead = new Map(); voice.prepBeat(a); const s = write(sampler, asidePrompt(q, ep.title, storySoFar(ep)), { aside: true });
+  const me = dir.run, a = { t: 'say', who: 'nova', mood: 'thinking', line: 'Hands up! Somebody has a question. ' + q }; dir.ahead = new Map(); voice.prepBeat(a); const s = write(sampler, asidePrompt(q, ep.title, storySoFar(ep)), { aside: true, ask: { q, aside: { title: ep.title, story: storySoFar(ep) } } });
   await dir.ready(a, me, filler); if (dir.run !== me || now !== ep) return s.cancel();
   await dir.speak(a, () => dir.stageIt(a)); if (dir.run !== me || now !== ep) return s.cancel();
   const how = await dir.play(s, { filler, onBeat: () => {} }); if (how === 'stopped' || now !== ep) return s.cancel();
@@ -90,7 +91,9 @@ function drawShelf() { const s = $('shelf'); s.textContent = ''; let i = 0; for 
 const notesFrom = v => { try { const o = JSON.parse(v || '{}'), r = {}; for (const k in o) { const [id, flow, secs, marks] = o[k]; if (/^[\w-]{6,64}$/.test(id) && /^[\w-]{6,64}$/.test(flow) && Array.isArray(marks)) r[k] = [id, flow, +secs || 2, marks.filter(m => Array.isArray(m) && m.length === 4).map(m => m.map(Number))]; } return r; } catch (e) { return {}; } };
 { const st = voice.studio, box = $('studio'); st.wanted = store.get('studio') !== false; box.checked = st.wanted; let has = null;
   const say = () => { $('studioNote').textContent = has === null ? '' : !has ? 'ElevenLabs is not available here. The two ready-made stories still use your voices.' : !st.wanted ? '' : st.off ? (st.why === 'server_not_connected' ? 'Your ElevenLabs connector is not connected. Check Settings, then Connectors, in Claude.' : ['not_in_manifest', 'not_granted', 'approval_required', 'cancelled', 'consent_required', 'self_only', 'blocked_by_policy'].includes(st.why) ? 'ElevenLabs was not allowed. Reload this page to be asked again, or set the ElevenLabs connector’s tools to always allow in Claude’s settings.' : 'ElevenLabs had trouble (' + st.why + '), so Claude voices took over. It is tried again with the next story.') : 'Nova, Bolt and Pip use your ElevenLabs voices. Each new story spends ElevenLabs credits; replays reuse the recordings.'; };
-  box.onchange = () => { st.wanted = box.checked; store.set('studio', box.checked); say(); }; st.onChange = say; use('mcp').then(m => { has = !!m; if (m) st.open(m); say(); }); }
+  box.onchange = () => { st.wanted = box.checked; store.set('studio', box.checked); say(); }; st.onChange = say;
+  if (SITE) { $('byline').textContent = 'Each question becomes a new episode, written and drawn by Claude. Finished stories are saved to the shelf on this device and replay without making anything new.'; const line = $('studioNote'), tell = () => SITE.hello.then(h => { line.textContent = h.code === 'no_key' ? 'This page was opened without its private link, so new stories are off. Open the link you were given.' : h.code ? 'The website is not set up yet (' + h.code + ').' : `${h.stories ? h.left + ' of ' + h.limit + ' new stories left today when this page opened.' : 'The Claude key has not been added yet, so new stories are off.'} ${!h.voices ? 'The ElevenLabs key has not been added yet, so new stories use this device’s own voice.' : st.off ? 'ElevenLabs had trouble (' + st.why + '), so this device’s own voice took over.' : ''}`; }); st.onChange = tell; box.onchange = () => { st.wanted = box.checked; store.set('studio', box.checked); }; tell(); SITE.hello.then(h => { if (h.voices) st.openDirect(SITE.speak); }); }
+  else use('mcp').then(m => { has = !!m; if (m) st.open(m); say(); }); }
 use('tts').then(t => { voice.setClaude(t); $('voiceNote').textContent = t ? '' : 'Claude voices are not available here, so the robots use this device’s own voices.'; });
 
 // ---- voices for grown-ups
@@ -98,10 +101,19 @@ use('tts').then(t => { voice.setClaude(t); $('voiceNote').textContent = t ? '' :
 
 // ---- microphone
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
-$('mic').onclick = () => { if (rec) { rec.stop(); return; } voice.stop(); wake(); const no = () => { $('note').textContent = 'Tap the box, then the microphone on the keyboard, and say your question.'; $('q').focus(); }; if (!Rec) return no();
+$('mic').onclick = () => { if (rec) { rec.stop(); return; } voice.stop(); wake(); if (SITE && hears) return hear(); const no = () => { $('note').textContent = 'Tap the box, then the microphone on the keyboard, and say your question.'; $('q').focus(); }; if (!Rec) return no();
   let heard = '', bad = false; rec = new Rec(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false; $('mic').classList.add('on'); $('note').textContent = ''; for (const p of stage.cast.values()) p.mood = 'surprised';
   rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(' '); $('q').value = heard; }; rec.onerror = e => { bad = e.error !== 'no-speech' && e.error !== 'aborted'; }; rec.onend = () => { rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (bad) no(); else if (heard.trim().length > 2) submit(heard); else $('note').textContent = 'I did not hear that. Try again!'; };
   try { rec.start(); } catch (e) { rec = null; $('mic').classList.remove('on'); no(); } };
+// On our own website the question is recorded and turned into words by ElevenLabs, because Safari's own dictation does not work from a Home Screen icon.
+let hears = false; if (SITE) SITE.hello.then(h => { hears = !!h.voices && !!(navigator.mediaDevices && window.MediaRecorder); });
+async function hear() {
+  const where = body.dataset.view, r = rec = SITE.listen(); $('mic').classList.add('on'); $('note').textContent = 'I am listening...'; for (const p of stage.cast.values()) p.mood = 'surprised';
+  let words; try { words = await r.words; } catch (e) { words = undefined; } rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (body.dataset.view !== where) return;
+  if (words === null) { $('note').textContent = 'The microphone is off. Tap the box and type, or ask a grown-up to allow the microphone.'; $('q').focus(); return; }
+  if (words && words.length > 2) { $('q').value = words; $('note').textContent = ''; return submit(words); }
+  $('note').textContent = words === undefined ? 'My ears are not working. Try again, or type your question.' : 'I did not hear that. Try again!';
+}
 const submit = q => body.dataset.view === 'hand' ? aside(q) : ask(q);
 $('form').onsubmit = e => { e.preventDefault(); wake(); submit($('q').value); };
 for (const t of ['But why?', 'What does that mean?', 'Show me again']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => aside(t); $('quick').append(b); }
