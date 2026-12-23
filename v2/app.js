@@ -32,7 +32,7 @@ function settle() {
   if (body.dataset.view !== 'home') return; const k = stage.H / (innerHeight || 1), top = $('form').getBoundingClientRect().top * k + stage.top, under = document.querySelector('h1').getBoundingClientRect().bottom * k + stage.top; if (!(top > 0)) return;
   stage.liftTo = Math.max(0, FLOOR + 40 - top); stage.small = clamp((top - under - 50) / (stage.wide ? 330 : 292), .6, stage.wide ? 1 : 1.15); stage.layout();
 }
-function goHome() { leave(); clubhouse(true); sound.music(0); note(''); $('askTitle').textContent = 'What do you want to know?'; view('home'); drawShelf(); tell([['nova', 'What shall we find out next?']]); }
+function goHome() { leave(); clubhouse(true); sound.music(0); note(''); $('askTitle').textContent = 'What do you want to know?'; view('home'); browsing = false; drawShelf(); tell([['nova', 'What shall we find out next?']]); }
 // Leaving in the middle: remember the place, and let a story that is well under way finish being written, so it is waiting on the shelf.
 function leave() {
   const ep = now; now = null; if (!ep || !ep.script) return; const early = !(ep.i > 2); if (ep.script.cancel && !ep.script.done && early) { ep.script.cancel(); return; }
@@ -165,7 +165,12 @@ async function readTitle(title, story, btn) {
     const note = st.notes([key]); if (e && e.id && e.audio && !e.audio[key] && note[key] && shelfRef && saved.some(s => s.id === e.id)) shelfRef.doc(e.id).update({ audio: JSON.stringify({ ...e.audio, ...note }), titleKey: key }).catch(() => {}); // recorded once, then it stays with the story
   } finally { btn.classList.remove('on'); }
 }
-function drawShelf() { const s = $('shelf'), at = s.scrollLeft; s.textContent = ''; let i = 0; for (const e of [...saved, ...BUILT_IN]) s.append(book(e.title, i++, () => watch(e), { story: e })); for (const [ic, q] of IDEAS) if (!saved.some(e => e.q === q)) s.append(book(q, i++, () => ask(q), { ic })); s.scrollLeft = at; edges();
+// The shelf starts with her newest stories, and stays there unless somebody scrolls it. iPads like to hold on to the card that was
+// in view, which hid stories that arrived from online a moment later, off to the left.
+let browsing = false;
+function toStart() { browsing = false; const s = $('shelf'); s.scrollLeft = 0; edges(); for (const ms of [60, 400]) setTimeout(() => { if (!browsing && s.scrollLeft) { s.scrollLeft = 0; edges(); } }, ms); }
+for (const e of ['pointerdown', 'touchstart', 'wheel', 'keydown']) $('shelf').addEventListener(e, () => { browsing = true; }, { passive: true });
+function drawShelf() { const s = $('shelf'), at = s.scrollLeft; s.style.scrollSnapType = 'none'; s.textContent = ''; let i = 0; for (const e of [...saved, ...BUILT_IN]) s.append(book(e.title, i++, () => watch(e), { story: e })); for (const [ic, q] of IDEAS) if (!saved.some(e => e.q === q)) s.append(book(q, i++, () => ask(q), { ic })); s.scrollLeft = browsing ? at : 0; edges(); requestAnimationFrame(() => { s.style.scrollSnapType = ''; if (!browsing) toStart(); });
   const l = $('saved'); l.textContent = ''; if (!saved.length) { const li = document.createElement('li'); li.textContent = 'None yet.'; l.append(li); } for (const e of saved) { const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button'); t.textContent = e.title; b.textContent = 'Remove'; b.onclick = () => { if (b.textContent === 'Remove') { b.textContent = 'Really remove?'; return; } shelfRef.doc(e.id).delete().catch(() => { b.textContent = 'Could not remove'; }); }; li.append(t, b); l.append(li); } }
 (async () => { const [db, user] = await Promise.all([use('db'), use('user')]); if (!db || !user) return; try { const id = await user.id(); if (!id) return; shelfRef = db.collection('data/users/' + id); shelfRef.onSnapshot(snap => { saved = snap.docs.map(d => entry(d.id, d.data())).filter(Boolean).sort((a, b) => b.at - a.at); drawShelf(); }, () => {}); } catch (e) {} })();
 // One saved story, checked. One that is still online only has its card: no lines yet, just what its cover needs.
@@ -212,7 +217,7 @@ $('pause').onclick = () => { const h = !dir.held; dir.hold(h); body.classList.to
   g.onpointerdown = on; g.onpointerup = g.onpointerleave = g.onpointercancel = off; g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); on(); } }; g.onkeyup = off; g.oncontextmenu = e => e.preventDefault(); g.onclick = () => { if (!opened && body.dataset.view === 'home') { note('Grown-ups: press and hold that button.'); setTimeout(() => { if (/press and hold/.test($('note').textContent)) note(''); }, 3000); } }; }
 $('retell').onclick = () => { wake(); readEnd(); };
 $('q').addEventListener('focus', quietly);
-for (const [id, way] of [['less', -1], ['more', 1]]) $(id).onclick = () => { const s = $('shelf'); s.scrollBy({ left: way * Math.max(200, s.clientWidth * .7), behavior: stage.calm ? 'auto' : 'smooth' }); };
+for (const [id, way] of [['less', -1], ['more', 1]]) $(id).onclick = () => { browsing = true; const s = $('shelf'); s.scrollBy({ left: way * Math.max(200, s.clientWidth * .7), behavior: stage.calm ? 'auto' : 'smooth' }); };
 const edges = () => { const s = $('shelf'); $('less').hidden = s.scrollLeft < 30; $('more').hidden = s.scrollLeft + s.clientWidth > s.scrollWidth - 30; }; $('shelf').addEventListener('scroll', edges, { passive: true });
 // Sound needs one touch before it may start. The first touch that is not on a button gets a hello.
 let met = false; addEventListener('pointerdown', e => { if (met) return; met = true; if (body.dataset.view !== 'home' || e.target.closest('button,input,dialog')) return; e.stopPropagation(); wake(); tell([['nova', 'Hello! What do you want to know? Tap the red microphone and ask me! Or tap a picture to watch a story.', $('mic')]]); const p = stage.cast.get('nova'); p.act('wave'); }, true);
@@ -223,6 +228,8 @@ const HI = { nova: ['I am Nova! What shall we find out today?', 'wave'], bolt: [
 $('stage').addEventListener('pointerdown', e => { wake(); const g = e.target.closest('.puppet'); if (!g || !['home', 'fin'].includes(body.dataset.view)) return; const p = stage.cast.get(g.dataset.id), h = HI[g.dataset.id]; sound.play('boing'); if (!p) return; p.mood = 'excited'; p.act(h ? h[1] : 'wobble'); if (!h || body.dataset.view !== 'home') return; quietly(); dir.ahead = new Map(); dir.speak({ t: 'say', who: p.id, line: h[0] }).then(() => { p.mood = 'happy'; }); });
 $('stage').addEventListener('pointermove', e => { if (body.dataset.view !== 'home') return; const x = (e.clientX / innerWidth - .5) * 2; for (const p of stage.cast.values()) p.look = [clamp(x * 1.6 - p.x / 420, -1, 1), clamp((e.clientY / innerHeight - .45) * 1.6, -1, 1)]; });
 
+// Opened again after a while: back to the start of the shelf, with whatever other devices have added since.
+let away = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); return; } if (Date.now() - away < 30000) return; if (body.dataset.view === 'home') toStart(); if (SITE && Date.now() - away > 600000) SITE.refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && body.dataset.view === 'show' && !dir.held) $('pause').click(); });
 const ro = new ResizeObserver(() => { stage.fit(); settle(); edges(); }); ro.observe($('stage'));
 let last = performance.now(), idle = 3;

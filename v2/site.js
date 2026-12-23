@@ -26,10 +26,10 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
     update: async v => { const old = await act('readonly', s => s.get(id)); if (old) await act('readwrite', s => s.put({ ...old, ...v }, id)).then(list).then(() => { sync(); }); } }) };
 
   // The shelf online. Stories made here are copied up, stories made on another device show up here and are fetched when somebody wants to watch.
-  let syncing = null, again = false;
+  let syncing = null, again = false, stale = true;
   function sync() { if (syncing) { again = true; return syncing; } return syncing = (async () => { do { again = false; await syncOnce(); } while (again); })().catch(() => {}).finally(() => { syncing = null; }); }
   async function syncOnce() {
-    if (!online) { const h = await hello; if (!h.shelf) return; online = await (await call('shelf')).json(); }
+    if (stale) { const h = await hello; if (!h.shelf) return; online = await (await call('shelf')).json(); stale = false; }
     for (const id of online.gone) await act('readwrite', s => s.delete(id)).catch(() => {}); // removed on another device
     await list();
     for (const [id, v] of await local()) {
@@ -94,7 +94,7 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
 
   document.body.classList.add('site');
   return {
-    get hello() { return hello; }, ask() { return hello = greet(); }, listen, bring, sounds,
+    get hello() { return hello; }, ask() { return hello = greet(); }, refresh() { stale = true; sync(); }, listen, bring, sounds,
     speak: (voice, text, tone) => post('speak', { voice, text, tone }).then(r => r.json()),
     use: async n => { if (n === 'user') return { id: async () => 'me' }; if (n === 'db') return { collection: () => shelf }; if (n === 'sample') { const h = await hello; return h.stories ? sample : null; } return null; },
   };
