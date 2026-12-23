@@ -3,12 +3,13 @@ import { POST as speak } from './speak.js';
 import { POST as hear } from './hear.js';
 
 // A health check for grown-ups: /api/check?for=KEY&q=... makes one real story, records one line and listens back to it.
-// It spends a little credit each time. The other endpoints check the key.
+// Add &only=voice to leave the story out, and &voice=granny to try another voice. It spends a little credit each time. The other endpoints check the key.
 export async function GET(request) {
   const at = new URL(request.url), key = at.searchParams.get('for') || '', q = at.searchParams.get('q') || 'Why do cats purr?', t0 = Date.now();
   const post = (path, body, type = 'application/json') => new Request(new URL('/api/' + path, at), { method: 'POST', headers: { 'content-type': type, 'x-wb-key': key }, body });
   const answer = {};
   const writing = (async () => {
+    if (at.searchParams.get('only') === 'voice') return 'skipped';
     const r = await story(post('story', JSON.stringify({ q }))); if (!r.ok) return { status: r.status, ...(await r.json()) };
     const firstWords = Date.now() - t0; let text = '', firstLine = 0; const dec = new TextDecoder();
     for await (const c of r.body) { text += dec.decode(c, { stream: true }); if (!firstLine && text.includes('\n')) firstLine = Date.now() - t0; }
