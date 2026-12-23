@@ -5,6 +5,7 @@
   "outputDirectory": ".",
   "functions": {
     "api/story.js": { "maxDuration": 300, "supportsCancellation": true },
+    "api/check.js": { "maxDuration": 300 },
     "api/speak.js": { "maxDuration": 60 },
     "api/hear.js": { "maxDuration": 60 }
   },
