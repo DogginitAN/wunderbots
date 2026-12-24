@@ -56,6 +56,15 @@ form{display:flex;align-items:center;gap:12px;width:min(820px,calc(100% - 32px))
 #mic{width:84px;height:84px;flex:none;padding:0;background:var(--hot);color:#fff}
 #mic svg{width:46px;height:46px}
 #mic.on{animation:beat .7s infinite alternate}
+#mic{box-shadow:0 0 0 calc(var(--v,0)*22px) rgb(255 79 109/.4);transition:transform .12s,box-shadow .12s}
+#spark,#flood{position:fixed;pointer-events:none;z-index:5}
+#spark{--d:12vmin;left:calc(var(--d)/-2);top:calc(var(--d)/-2);width:var(--d);height:var(--d);will-change:transform}
+#spark i{position:absolute;inset:-45%;border-radius:50%;background:radial-gradient(closest-side,rgb(255 246 200/.95),rgb(255 226 120/.45) 55%,transparent);animation:glow 1.1s infinite alternate ease-in-out}
+#spark b{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;background:var(--sun);border:.6vmin solid var(--ink);font:400 calc(var(--d)*.62)/1 "Titan One","Arial Rounded MT Bold",sans-serif;transition:scale .3s,opacity .3s,translate .3s}
+#spark.in b{animation:pop .4s cubic-bezier(.3,1.7,.5,1)}
+#spark.pop b{scale:1.5;opacity:0}#spark.drop b{translate:0 9vmin;scale:.4;opacity:0}#spark.pop i,#spark.drop i{animation:none;opacity:0;transition:opacity .3s}
+#flood{border-radius:50%;background:#ffd43b;will-change:transform}
+@keyframes glow{from{transform:scale(.85);opacity:.75}to{transform:scale(1.1)}}
 @keyframes beat{to{transform:scale(1.14);background:#d62748}}
 input{flex:1;border:0;background:none;font:400 clamp(20px,3.200vmin,28px) Andika,sans-serif;color:var(--ink);height:64px;padding:0 8px;user-select:text;-webkit-user-select:text}
 input::placeholder{color:#6d6380;opacity:1}
@@ -119,5 +128,5 @@ select{font:16px Andika,sans-serif;height:48px;border-radius:12px;border:2px sol
 @media(max-width:640px){h1{padding-left:0;margin-left:0;-webkit-text-stroke-width:8px;font-size:min(42px,8.4vw)}#grown{margin-left:auto;font-size:13px;padding:0 12px;white-space:nowrap;flex:none}.slide{display:none}#hand span{display:none}#hand{padding:0;width:60px}#mic{width:64px;height:64px}#go{height:58px;padding:0 16px;font-size:20px}form{gap:6px}input{padding:0 4px;font-size:19px}#choices{gap:10px;padding:84px 12px 0}#choices button{padding:14px 8px}#next{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr)}#next button{min-height:68px}#fin{max-height:74%;overflow:auto}}
 @media(max-height:560px){#ask{gap:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}form{padding:6px}#mic{width:52px;height:52px}#mic svg{width:32px;height:32px}#go{height:52px;font-size:22px}input{height:52px}
 #shelf{gap:10px;padding-bottom:8px}.book{flex-basis:190px}.book>button:first-child{height:76px;flex-direction:row}.book span{flex:0 0 84px;font-size:42px}.book b{padding:0 48px 0 8px;font-size:13px;line-height:1.15}.book .go:not(#stage){display:none}.say{right:4px;top:16px;width:44px;height:44px;min-height:44px}.slide{display:none}.book{flex-basis:206px!important}h1{font-size:34px;-webkit-text-stroke-width:8px}#fin{gap:8px;padding-top:14px;max-height:80%;overflow:auto}}
-@media(prefers-reduced-motion:reduce){#choices button,#mic.on{animation:none}#caption{transition:none}}
+@media(prefers-reduced-motion:reduce){#choices button,#mic.on,#spark i,#spark.in b{animation:none}#caption{transition:none}}
 .site .inClaude{display:none}

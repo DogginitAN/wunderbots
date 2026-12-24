@@ -74,9 +74,10 @@ class Director {
     }
   }
   // The title song. It plays while the new story is being written and the first voices are recorded, so asking a question starts the show at once.
-  async opening() {
+  // warm: the screen is already gold, so there is no dark start.
+  async opening(warm) {
     this.live = true; this.hop = false; const me = this.run, s = this.stage, gone = () => me !== this.run, team = ['nova', 'bolt', 'pip'].map(id => s.cast.get(id)), floor = team.map(p => p.ty);
-    s.irisR = 0; s.irisTo = 0; s.titles(true); team.forEach(p => { p.x = p.tx; p.y = p.ty = FLOOR + 560; p.look = [0, 0]; });
+    s.irisR = s.irisTo = warm ? 1 : 0; s.titles(true); team.forEach(p => { p.x = p.tx; p.y = p.ty = FLOOR + 560; p.look = [0, 0]; });
     const sung = await this.sound.theme(); if (gone()) return; s.irisTo = 1; let at = 0; const until = async t => { await this.wait(Math.max(0, t - at)); at = t; };
     for (let i = 0; i < 3; i++) { await until(TITLES.names[i]); if (gone()) return; const p = team[i]; p.ty = floor[i]; p.mood = 'excited'; p.act(['jump', 'flip', 'spin'][i]); if (!sung) this.sound.play('boing'); }
     await until(TITLES.question); if (gone()) return; team.forEach((p, i) => { p.mood = i === 1 ? 'silly' : 'thinking'; p.act(['shrug', 'look', 'nod'][i]); });

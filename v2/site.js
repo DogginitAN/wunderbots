@@ -69,27 +69,30 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   // Listens until she stops talking, then sends the recording to be turned into words. Resolves to the words, or null if the mic is not allowed.
-  function listen() {
+  // onLoud hears how loud she is, many times a second. ended tells whether she said anything, as soon as she stops and before the words are known.
+  function listen(onLoud = () => {}) {
+    let tellEnd; const ended = new Promise(r => { tellEnd = r; });
     let rec, over = false, stop = () => { over = true; if (rec && rec.state === 'recording') rec.stop(); };
     const words = (async () => {
       let mic, ctx, timer; try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { return null; }
       try {
         const type = ['audio/webm;codecs=opus', 'audio/mp4'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)); if (!type) return null;
         const bits = []; rec = new MediaRecorder(mic, { mimeType: type, audioBitsPerSecond: 48000 }); rec.ondataavailable = e => e.data.size && bits.push(e.data);
-        const ended = new Promise(r => { rec.onstop = r; }); rec.start(); if (over) rec.stop();
+        const stopped = new Promise(r => { rec.onstop = r; }); rec.start(); if (over) rec.stop();
         ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume().catch(() => {}); const ear = ctx.createAnalyser(); ear.fftSize = 1024; ctx.createMediaStreamSource(mic).connect(ear);
         const wave = new Uint8Array(ear.fftSize), t0 = performance.now(); let floor = .01, talked = 0, last = t0, prev = t0;
         timer = setInterval(() => {
-          ear.getByteTimeDomainData(wave); let s = 0; for (const v of wave) s += ((v - 128) / 128) ** 2; const loud = Math.sqrt(s / wave.length), now = performance.now(), step = now - prev; prev = now;
+          ear.getByteTimeDomainData(wave); let s = 0; for (const v of wave) s += ((v - 128) / 128) ** 2; const loud = Math.sqrt(s / wave.length), now = performance.now(), step = now - prev; prev = now; onLoud(loud);
           if (loud > Math.max(.018, floor * 2.6)) { talked += step; last = now; } else floor += (loud - floor) * .08;
           if (now - t0 > 15000 || talked > 250 && now - last > 1600 || !talked && now - t0 > 8000) stop();
         }, 60);
-        await ended; clearInterval(timer); mic.getTracks().forEach(t => t.stop());
+        await stopped; clearInterval(timer); mic.getTracks().forEach(t => t.stop()); onLoud(0); tellEnd(talked > 120);
         const sound = new Blob(bits, { type: type.split(';')[0] }); if (sound.size < 500) return '';
         return (await (await call('hear', { method: 'POST', headers: { 'content-type': sound.type }, body: sound })).json()).text || '';
       } finally { clearInterval(timer); mic.getTracks().forEach(t => t.stop()); if (ctx) ctx.close().catch(() => {}); }
     })();
-    return { stop: () => stop(), words };
+    words.catch(() => {}).then(() => tellEnd(false));
+    return { stop: () => stop(), words, ended };
   }
 
   document.body.classList.add('site');

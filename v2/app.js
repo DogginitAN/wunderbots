@@ -20,6 +20,11 @@ const ui = {
   clearChoices() { stage.asking = false; stage.layout(); choiceDone = null; const box = $('choices'); if (!box.firstChild) return; box.classList.add('bye'); setTimeout(() => { if (box.classList.contains('bye')) { box.className = ''; box.textContent = ''; } }, 230); },
 };
 const dir = new Director(stage, voice, sound, ui); dir.hands = new Hands(stage, sound, () => dir.held);
+const spark = new Spark({
+  calm: stage.calm, leave: () => sound.play('pop', .5),
+  above() { const all = ['nova', 'bolt', 'pip'].map(id => stage.cast.get(id).g.getBoundingClientRect()), size = Math.min(innerWidth, innerHeight) * .06; return { x: (all[0].x + all[2].right) / 2, y: Math.max(size + 12, Math.min(...all.map(r => r.y)) - size - 14) }; },
+  landed(x, y) { sound.play('ding', .5); const at = dir.hands.at({ clientX: x, clientY: y }, stage.fxG); dir.hands.sparkle(at.x, at.y, stage.fxG); if (dir.live) return; ['nova', 'bolt', 'pip'].forEach((id, i) => { const p = stage.cast.get(id); setTimeout(() => { if (!p.busy()) p.act(['jump', 'jump', 'nod'][i]); }, i * 110); }); },
+});
 
 for (const id of ['nova', 'bolt', 'pip']) stage.addActor(BOTS[id]);
 function clubhouse(home) {
@@ -32,7 +37,7 @@ function settle() {
   if (body.dataset.view !== 'home') return; const k = stage.H / (innerHeight || 1), top = $('form').getBoundingClientRect().top * k + stage.top, under = document.querySelector('h1').getBoundingClientRect().bottom * k + stage.top; if (!(top > 0)) return;
   stage.liftTo = Math.max(0, FLOOR + 40 - top); stage.small = clamp((top - under - 50) / (stage.wide ? 330 : 292), .6, stage.wide ? 1 : 1.15); stage.layout();
 }
-function goHome() { leave(); clubhouse(true); sound.music(0); note(''); $('askTitle').textContent = 'What do you want to know?'; view('home'); browsing = false; drawShelf(); tell([['nova', 'What shall we find out next?']]); }
+function goHome() { spark.off(); leave(); clubhouse(true); sound.music(0); note(''); $('askTitle').textContent = 'What do you want to know?'; view('home'); browsing = false; drawShelf(); tell([['nova', 'What shall we find out next?']]); }
 // Leaving in the middle: remember the place, and let a story that is well under way finish being written, so it is waiting on the shelf.
 function leave() {
   const ep = now; now = null; if (!ep || !ep.script) return; const early = !(ep.i > 2); if (ep.script.cancel && !ep.script.done && early) { ep.script.cancel(); return; }
@@ -69,7 +74,7 @@ function note(text, say) { $('note').textContent = text; if (say) tell([SAY[say]
 // ---- playing a story
 async function perform(ep, from = 0) {
   now = ep; view('show'); note('');
-  const how = await dir.play(ep.script, { from, filler: ep.fresh ? filler : null, onBeat: (i, b) => { ep.i = i; ep.busy = b.t === 'go' || b.t === 'guest' || b.t === 'end'; handy(); if (b.t === 'meta') { ep.title = b.title; ep.icon = b.icon; ep.topic = b.topic; } if (b.t === 'guest' && ep.fresh) voice.prep('nova', ep.title); } });
+  const how = await dir.play(ep.script, { from, filler: ep.fresh ? filler : null, onBeat: (i, b) => { if (b.t !== 'meta') spark.pop(); ep.i = i; ep.busy = b.t === 'go' || b.t === 'guest' || b.t === 'end'; handy(); if (b.t === 'meta') { ep.title = b.title; ep.icon = b.icon; ep.topic = b.topic; } if (b.t === 'guest' && ep.fresh) voice.prep('nova', ep.title); } });
   if (how === 'stopped') return;
   if (how === 'failed') return trouble(ep);
   finish(ep);
@@ -77,8 +82,8 @@ async function perform(ep, from = 0) {
 // Asking is possible between lines, and any time while the story is paused.
 function handy() { $('hand').hidden = !sampler || !now || now.i === undefined || now.busy && !dir.held; }
 let wanted = null; // the story tapped last, while it is on its way
-async function watch(ep) {
-  wanted = ep; wake();
+async function watch(ep, asked) {
+  wanted = ep; wake(); if (!asked) spark.off();
   if (ep.away) { // made on another device, so its lines have to come here first
     note('Getting your story...'); tell([['nova', 'Here it comes!']]); let s; try { s = entry(ep.id, await SITE.bring(ep.id)); } catch (e) {} if (wanted !== ep || body.dataset.view !== 'home') return;
     if (!s) { note(siteTrouble('offline'), 'offline'); return; } ep = s;
@@ -90,12 +95,12 @@ let fillAt = Math.floor(Math.random() * 8);
 async function filler() { const [w, mood, line, act] = FILL[fillAt++ % FILL.length], b = { t: 'say', who: w, mood, line, act }; await dir.speak(b, () => dir.stageIt(b)); await dir.wait(.9); }
 let sampler = null; const sampleReady = use('sample').then(s => { sampler = s; handy(); return s; });
 
-async function ask(q) {
+async function ask(q, by) {
   q = q.replace(/\s+/g, ' ').trim(); if (q.length < 3) { note('Tell the robots what you are wondering about.', 'what'); return; }
-  const old = [...BUILT_IN, ...saved].find(e => e.q.toLowerCase().replace(/\W/g, '') === q.toLowerCase().replace(/\W/g, '')); $('q').value = ''; $('q').blur(); if (old) return watch(old);
+  const old = [...BUILT_IN, ...saved].find(e => e.q.toLowerCase().replace(/\W/g, '') === q.toLowerCase().replace(/\W/g, '')); $('q').value = ''; $('q').blur(); if (!spark.on) spark.from(by || $('go')); if (old) return watch(old, true);
   wake(); clubhouse(); view('show'); $('hand').hidden = true;
   const ep = now = { q, title: q, icon: '⭐', fresh: true, id: 's' + Date.now(), script: new Script() }, me = dir.run;
-  voice.studio.newShow(); const intro = (async () => { const a = { t: 'say', who: 'nova', mood: 'excited', act: 'jump', line: /[?.!]$/.test(q) ? q : q + '?' }, b = { t: 'say', who: 'bolt', mood: 'surprised', act: 'spin', line: 'Ooh! I have always wondered that!' }; dir.ahead = new Map(); voice.prepBeat(a); await dir.opening(); if (dir.run !== me) return; await dir.ready(a, me, filler); if (dir.run !== me) return; await dir.speak(a, () => dir.stageIt(a)); if (dir.run === me && !(ep.script.beats.length > 1)) await dir.speak(b, () => dir.stageIt(b)); })();
+  voice.studio.newShow(); const intro = (async () => { const a = { t: 'say', who: 'nova', mood: 'excited', act: 'jump', line: /[?.!]$/.test(q) ? q : q + '?' }, b = { t: 'say', who: 'bolt', mood: 'surprised', act: 'spin', line: 'Ooh! I have always wondered that!' }; dir.ahead = new Map(); voice.prepBeat(a); const gold = await spark.swell(); if (dir.run !== me) return; const titles = dir.opening(gold); spark.melt(); await titles; if (dir.run !== me) return; spark.from(); await dir.ready(a, me, filler); if (dir.run !== me) return; await dir.speak(a, () => dir.stageIt(a)); if (dir.run === me && !(ep.script.beats.length > 1)) await dir.speak(b, () => dir.stageIt(b)); })();
   const s = sampler || await Promise.race([sampleReady, new Promise(r => setTimeout(() => r(null), 9000))]);
   if (now !== ep) return; ep.script = s ? write(s, prompt(q), { ask: { q } }) : (() => { const x = new Script(); (SITE ? SITE.hello : Promise.resolve({})).then(h => x.finish({ code: h.code || 'none' })); return x; })();
   ep.script.whole.then(ok => { if (!ok) return; ep.whole = true; const m = ep.script.beats.find(b => b.t === 'meta'); if (m) Object.assign(ep, { title: m.title, icon: m.icon, topic: m.topic }); remember(ep); }); // on the shelf as soon as it is written, watched or not
@@ -103,6 +108,7 @@ async function ask(q) {
   await intro; if (now !== ep || dir.run !== me) return; perform(ep);
 }
 function trouble(ep) {
+  spark.off();
   const code = ep.script.err && ep.script.err.code; clubhouse(true); view('home'); drawShelf(); $('q').value = ep.q;
   const what = SITE ? siteTrouble(code) : code === 'none' ? 'New stories only work when this page is open in Claude, signed in. You can still watch the ones on the shelf.' : code === 'not_granted' ? 'A grown-up needs to allow Claude to write stories. Press Go to be asked again.' : code === 'rate_limited' ? 'The robots are having a rest. Watch one from the shelf and try again in a little while.' : 'The robots got lost on the way. Press Go to try again.';
   const p = stage.cast.get('bolt'); p.mood = 'worried'; p.act('shrug'); now = null; note(what, SAY[code] ? code : ['no_key', 'no_credit', 'claude_key', 'none', 'not_granted'].includes(code) ? 'grown' : 'lost');
@@ -121,7 +127,7 @@ async function remember(ep) {
 }
 async function finish(ep) {
   const end = [...ep.script.beats].reverse().find(b => b.t === 'end') || {}; $('answer').textContent = end.answer || ''; const n = $('next'); n.textContent = '';
-  (end.next || []).forEach((x, i) => n.append(card(x.icon, x.q, '', i + 1, () => ask(x.q)))); $('fin').querySelector('h2').hidden = !(end.next || []).length;
+  (end.next || []).forEach((x, i) => n.append(card(x.icon, x.q, '', i + 1, e => ask(x.q, e.currentTarget)))); $('fin').querySelector('h2').hidden = !(end.next || []).length;
   $('caption').classList.remove('up'); stage.liftTo = stage.wide ? 215 : 260; stage.hideBoard(); stage.layout(); view('fin'); setTimeout(() => { if (body.dataset.view === 'fin') sound.music(1, stage.place); }, 4000);
   setPlaceIn(ep); readEnd(); remember(ep);
 }
@@ -131,14 +137,14 @@ function readEnd() { tell([['nova', $('answer').textContent, $('answer')], ...($
 // ---- hand up: ask in the middle of a story
 function storySoFar(ep) { return ep.script.beats.slice(0, ep.i + 1).map(b => b.t === 'guest' ? `(${b.name} the guest arrives)` : b.t === 'go' ? `(they travel to ${b.to})` : b.line ? `${b.who}: ${b.line}` : '').filter(Boolean).join('\n').slice(-5000); }
 function handUp() { if (!now || dir.held && body.dataset.view !== 'show') return; dir.hold(true); sound.music(0); spare = now; $('askTitle').textContent = 'What are you wondering?'; view('hand'); tell([['nova', 'What are you wondering?', $('mic')], ...[...$('quick').children].map(b => ['nova', b.dataset.say, b])]); }
-function handDown() { quietly(); view('show'); sound.music(1, stage.place); dir.hold(false); body.classList.remove('held'); spare = null; }
-async function aside(q) {
-  quietly(); q = q.trim(); if (q.length < 3) return note('Tell the robots what you are wondering about.', 'what'); if (!sampler) return; note(''); $('q').value = ''; $('q').blur(); const ep = spare || now, at = ep.i; spare = null;
+function handDown() { spark.off(); quietly(); view('show'); sound.music(1, stage.place); dir.hold(false); body.classList.remove('held'); spare = null; }
+async function aside(q, by) {
+  quietly(); q = q.trim(); if (q.length < 3) return note('Tell the robots what you are wondering about.', 'what'); if (!sampler) return; if (!spark.on) spark.from(by || $('go')); note(''); $('q').value = ''; $('q').blur(); const ep = spare || now, at = ep.i; spare = null;
   dir.stop(); if (stage.ride) stage.endRide(); stage.irisTo = 1; ui.clearChoices(); stage.hideBoard(); stage.layout(); body.classList.remove('held'); view('show'); wake(); sound.music(1, stage.place); $('hand').hidden = true;
   const me = dir.run, a = { t: 'say', who: 'nova', mood: 'thinking', line: 'Hands up! Somebody has a question. ' + q }; dir.ahead = new Map(); voice.prepBeat(a); const s = write(sampler, asidePrompt(q, ep.title, storySoFar(ep)), { aside: true, ask: { q, aside: { title: ep.title, story: storySoFar(ep) } } });
   await dir.ready(a, me, filler); if (dir.run !== me || now !== ep) return s.cancel();
   await dir.speak(a, () => dir.stageIt(a)); if (dir.run !== me || now !== ep) return s.cancel();
-  const how = await dir.play(s, { filler, aside: true, onBeat: () => {} }); if (how === 'stopped' || now !== ep) return s.cancel();
+  const how = await dir.play(s, { filler, aside: true, onBeat: () => spark.pop() }); spark.pop(); if (how === 'stopped' || now !== ep) return s.cancel();
   stage.hideBoard(); if (how === 'failed') { const b = { t: 'say', who: 'pip', mood: 'shy', line: 'I do not know that one yet. Let us ask again later.' }; await dir.speak(b, () => dir.stageIt(b)); if (now !== ep) return; }
   perform(ep, at);
 }
@@ -170,7 +176,7 @@ async function readTitle(title, story, btn) {
 let browsing = false;
 function toStart() { browsing = false; const s = $('shelf'); s.scrollLeft = 0; edges(); for (const ms of [60, 400]) setTimeout(() => { if (!browsing && s.scrollLeft) { s.scrollLeft = 0; edges(); } }, ms); }
 for (const e of ['pointerdown', 'touchstart', 'wheel', 'keydown']) $('shelf').addEventListener(e, () => { browsing = true; }, { passive: true });
-function drawShelf() { const s = $('shelf'), at = s.scrollLeft; s.style.scrollSnapType = 'none'; s.textContent = ''; let i = 0; for (const e of [...saved, ...BUILT_IN]) s.append(book(e.title, i++, () => watch(e), { story: e })); for (const [ic, q] of IDEAS) if (!saved.some(e => e.q === q)) s.append(book(q, i++, () => ask(q), { ic })); s.scrollLeft = browsing ? at : 0; edges(); requestAnimationFrame(() => { s.style.scrollSnapType = ''; if (!browsing) toStart(); });
+function drawShelf() { const s = $('shelf'), at = s.scrollLeft; s.style.scrollSnapType = 'none'; s.textContent = ''; let i = 0; for (const e of [...saved, ...BUILT_IN]) s.append(book(e.title, i++, () => watch(e), { story: e })); for (const [ic, q] of IDEAS) if (!saved.some(e => e.q === q)) s.append(book(q, i++, e => ask(q, e.currentTarget), { ic })); s.scrollLeft = browsing ? at : 0; edges(); requestAnimationFrame(() => { s.style.scrollSnapType = ''; if (!browsing) toStart(); });
   const l = $('saved'); l.textContent = ''; if (!saved.length) { const li = document.createElement('li'); li.textContent = 'None yet.'; l.append(li); } for (const e of saved) { const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button'); t.textContent = e.title; b.textContent = 'Remove'; b.onclick = () => { if (b.textContent === 'Remove') { b.textContent = 'Really remove?'; return; } shelfRef.doc(e.id).delete().catch(() => { b.textContent = 'Could not remove'; }); }; li.append(t, b); l.append(li); } }
 (async () => { const [db, user] = await Promise.all([use('db'), use('user')]); if (!db || !user) return; try { const id = await user.id(); if (!id) return; shelfRef = db.collection('data/users/' + id); shelfRef.onSnapshot(snap => { saved = snap.docs.map(d => entry(d.id, d.data())).filter(Boolean).sort((a, b) => b.at - a.at); drawShelf(); }, () => {}); } catch (e) {} })();
 // One saved story, checked. One that is still online only has its card: no lines yet, just what its cover needs.
@@ -194,22 +200,25 @@ use('tts').then(t => { voice.setClaude(t); $('voiceNote').textContent = t ? '' :
 
 // ---- microphone
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
-$('mic').onclick = () => { if (rec) { rec.stop(); return; } quietly(); wake(); if (SITE && hears) return hear(); const no = () => { note('Tap the box, then the microphone on the keyboard, and say your question.', 'ears'); $('q').focus(); }; if (!Rec) return no();
+$('mic').onclick = () => { if (rec) { rec.stop(); return; } spark.off(); quietly(); wake(); if (SITE && hears) return hear(); const no = () => { note('Tap the box, then the microphone on the keyboard, and say your question.', 'ears'); $('q').focus(); }; if (!Rec) return no();
   let heard = '', bad = false; rec = new Rec(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false; $('mic').classList.add('on'); $('note').textContent = ''; for (const p of stage.cast.values()) p.mood = 'surprised';
-  rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(' '); $('q').value = heard; }; rec.onerror = e => { bad = e.error !== 'no-speech' && e.error !== 'aborted'; }; rec.onend = () => { rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (bad) no(); else if (heard.trim().length > 2) submit(heard); else note('I did not hear that. Try again!', 'again'); };
+  rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(' '); $('q').value = heard; }; rec.onerror = e => { bad = e.error !== 'no-speech' && e.error !== 'aborted'; }; rec.onend = () => { rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (bad) no(); else if (heard.trim().length > 2) submit(heard, $('mic')); else note('I did not hear that. Try again!', 'again'); };
   try { rec.start(); } catch (e) { rec = null; $('mic').classList.remove('on'); no(); } };
 // On our own website the question is recorded and turned into words by ElevenLabs, because Safari's own dictation does not work from a Home Screen icon.
 let hears = false; if (SITE) SITE.hello.then(h => { hears = !!h.voices && !!(navigator.mediaDevices && window.MediaRecorder); });
 async function hear() {
-  sound.ears = true; sound.loud(false); const where = body.dataset.view, r = rec = SITE.listen(); r.words.catch(() => {}).then(() => { sound.ears = false; sound.loud(true); }); $('mic').classList.add('on'); $('note').textContent = 'I am listening...'; for (const p of stage.cast.values()) p.mood = 'surprised';
+  sound.ears = true; sound.loud(false); const where = body.dataset.view, mic = $('mic'), r = rec = SITE.listen(loud => mic.style.setProperty('--v', Math.min(1, loud * 7).toFixed(2)));
+  r.ended.then(talked => { sound.ears = false; sound.loud(true); mic.classList.remove('on'); if (body.dataset.view !== where) return; $('note').textContent = ''; if (talked) spark.from(mic); }); // she has finished talking: show that straight away, while the words are worked out
+  mic.classList.add('on'); $('note').textContent = 'I am listening...'; for (const p of stage.cast.values()) p.mood = 'surprised';
   let words; try { words = await r.words; } catch (e) { words = undefined; } rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (body.dataset.view !== where) return;
+  if (!(words && words.length > 2)) spark.drop();
   if (words === null) { note('The microphone is off. Tap the box and type, or ask a grown-up to allow the microphone.', 'ears'); return; }
-  if (words && words.length > 2) { $('q').value = words; $('note').textContent = ''; return submit(words); }
+  if (words && words.length > 2) { $('q').value = words; $('note').textContent = ''; return submit(words, mic); }
   words === undefined ? note('My ears are not working. Try again, or type your question.', 'ears') : note('I did not hear that. Try again!', 'again');
 }
-const submit = q => body.dataset.view === 'hand' ? aside(q) : ask(q);
+const submit = (q, by) => body.dataset.view === 'hand' ? aside(q, by) : ask(q, by);
 $('form').onsubmit = e => { e.preventDefault(); wake(); submit($('q').value); };
-for (const t of ['But why?', 'What does that mean?', 'Show me again']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.say = t === 'Show me again' ? 'Show me again!' : t; b.onclick = () => aside(t); $('quick').append(b); }
+for (const t of ['But why?', 'What does that mean?', 'Show me again']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.say = t === 'Show me again' ? 'Show me again!' : t; b.onclick = () => aside(t, b); $('quick').append(b); }
 $('back').onclick = goHome; $('home').onclick = goHome; $('hand').onclick = handUp; $('never').onclick = handDown; $('again').onclick = () => { const b = now.script.beats; watch({ ...now, beats: b }); };
 $('skip').onclick = () => { if (dir.held) $('pause').click(); dir.skip(); };
 $('pause').onclick = () => { const h = !dir.held; dir.hold(h); body.classList.toggle('held', h); handy(); $('pause').setAttribute('aria-label', h ? 'Play' : 'Pause'); sound.music(h ? 0 : 1, stage.place); };
@@ -239,9 +248,9 @@ let away = 0; document.addEventListener('visibilitychange', () => { if (document
 document.addEventListener('visibilitychange', () => { if (document.hidden && body.dataset.view === 'show' && !dir.held) $('pause').click(); });
 const ro = new ResizeObserver(() => { stage.fit(); settle(); edges(); }); ro.observe($('stage'));
 let last = performance.now(), idle = 3;
-const frame = t => { const dt = Math.min(.05, (t - last) / 1000); last = t; const frozen = dir.held && (body.dataset.view === 'show' || body.dataset.view === 'hand'); dir.tick(dt); if (!frozen) for (let k = 0, n = dt > .02 ? 2 : 1; k < n; k++) stage.update(dt / n);
+const frame = t => { const dt = Math.min(.05, (t - last) / 1000); last = t; const frozen = dir.held && (body.dataset.view === 'show' || body.dataset.view === 'hand'); dir.tick(dt); spark.update(dt); if (spark.on && ['home', 'hand'].includes(body.dataset.view)) for (const p of stage.cast.values()) p.look = [clamp((spark.x / innerWidth - .5) * 2 - p.x / 300, -1, 1), -1]; if (!frozen) for (let k = 0, n = dt > .02 ? 2 : 1; k < n; k++) stage.update(dt / n);
   if (body.dataset.view === 'home' && (idle -= dt) < 0) { idle = 3 + Math.random() * 4; const p = [...stage.cast.values()][Math.floor(Math.random() * 3)]; if (p && !p.talk) p.act(['jump', 'wave', 'wobble', 'dance', 'spin', 'nod'][Math.floor(Math.random() * 6)]); }
   requestAnimationFrame(frame); };
 clubhouse(true); stage.layout(true); drawShelf(); requestAnimationFrame(frame);
-window.wb = { stage, dir, voice, sound, ask, watch }; // for poking at from the console
+window.wb = { spark, stage, dir, voice, sound, ask, watch }; // for poking at from the console
 }
