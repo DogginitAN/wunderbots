@@ -20,16 +20,25 @@ class Director {
   }
   // Record the next dozen beats, no more, so leaving early does not waste credits.
   // Who speaks is settled here, before recording, so the line that is recorded is always the line that is played.
-  prepAhead() { if (this.script) for (const B = this.script.beats; this.prepped < B.length && this.prepped < (this.i || 0) + 12; this.prepped++) { const b = B[this.prepped]; if (b.t === 'guest') this.know(b); else if (b.who === 'guest' && !this.guestBeat) b.who = 'nova'; this.voice.prepBeat(b); } }
+  prepAhead() { if (this.script) for (const B = this.script.beats; this.prepped < B.length && this.prepped < (this.i || 0) + 12; this.prepped++) { const b = B[this.prepped]; if (b.t === 'guest') this.know(b); else if (b.who === 'guest' && !this.guestBeat) b.who = 'nova'; this.voice.prepBeat(b); if (b.t === 'real') this.photo(b); } }
+  // The photo for a real-life moment, asked for early and only once. findPhoto is set by the page; without it there are no photos.
+  photos = new Map();
+  photo(b) { const k = b.of + '|' + b.show; if (!this.photos.has(k)) { const p = this.findPhoto ? this.findPhoto(b).catch(() => { this.photos.delete(k); return null; }) : Promise.resolve(null); this.photos.set(k, p); } return this.photos.get(k); }
   know(b) { this.guestBeat = b; this.voice.guest = b.voice; }
   // The guest walks on, the first time or again after a ride.
   enter() { const s = this.stage, p = s.addActor(guestSpec(this.guestBeat), s.W / 2 + 220); p.y = p.ty; p.hurry = true; p.mood = 'happy'; s.layout(); for (const id of ['nova', 'bolt', 'pip']) { const q = s.cast.get(id); if (q) q.look = [1, 0]; } this.ui.named('guest', p.name); this.met = true; }
   // After a ride the guest only comes along if the script gives it something to say there.
   comesAlong(script, i) { if (!this.met) return false; for (const b of script.beats.slice(i + 1)) { if (b.t === 'go' || b.t === 'guest') return false; if (b.who === 'guest') return true; } return false; }
+  // Does the guest travel with them? Yes if it has something to say there, if the line says so, or if that part is not written yet.
+  rides(b, script, i) {
+    if (!this.met || !this.stage.cast.get('guest') || /\b(good ?bye|bye|see you|farewell|stay here)\b/i.test(b.line || '')) return false;
+    const after = script.beats.slice(i + 1), known = script.done || after.some(x => x.t === 'go' || x.t === 'guest' || x.t === 'end');
+    return !known || this.comesAlong(script, i) || /\b(come|comes|coming|bring|bringing|take|taking)\b|\bwith (us|me|you)\b/i.test(b.line || '');
+  }
   hold(on) { this.held = on; this.voice.hold(on); }
   // On to the next line. Whatever is being said, shown or asked ends at once.
   skip() { if (!this.live || this.hop || this.held) return; this.hop = true; this.hands.clear(); this.voice.stop(); this.speaking = null; this.ahead = new Map(); this.timers.splice(0).forEach(t => t.soft || t.r()); if (this.skipped) this.skipped(); }
-  stop() { this.live = this.hop = false; this.hands.clear(); this.run++; this.script = null; this.voice.studio.forget(); this.held = false; this.voice.stop(); this.voice.hold(false); this.speaking = null; this.ahead = new Map(); this.timers.splice(0).forEach(t => t.r()); }
+  stop() { this.stage.hideReal(); this.ui.credit(''); this.live = this.hop = false; this.hands.clear(); this.run++; this.script = null; this.voice.studio.forget(); this.held = false; this.voice.stop(); this.voice.hold(false); this.speaking = null; this.ahead = new Map(); this.timers.splice(0).forEach(t => t.r()); }
   line(b) { let j = this.ahead.get(b); if (!j) { j = this.voice.queue(b.who, b.line); this.ahead.set(b, j); } return j; }
   async speak(b, onStart) {
     if (!b.line || this.hop) { onStart && onStart(); return; }
@@ -94,12 +103,18 @@ class Director {
     if (b.who === 'guest' && b.t !== 'go' && this.guestBeat && !s.cast.get('guest')) { this.enter(); await this.wait(1); if (gone()) return; }
     if (b.t === 'say') { this.line(b); this.peek(script, i); if (s.board && s.board.stale) { s.hideBoard(); } else if (s.board) s.board.stale = true; await this.speak(b, () => this.stageIt(b)); if (gone()) return; await this.wait(this.breath(b, script.beats[i + 1])); return; }
     if (b.t === 'draw') { this.line(b); this.peek(script, i); await this.speak(b, () => { this.sound.play('whoosh'); s.showBoard(b.pic); this.stageIt({ ...b, act: b.act || 'point' }); }); if (gone()) return; await this.wait(1.6); return; }
+    if (b.t === 'real') { // out of the cartoon for a moment, to see the thing itself. No photo, no moment: the story carries on without it
+      const ph = await Promise.race([this.photo(b), this.out, this.wait(4).then(() => null)]); if (gone() || !ph || this.hop) return;
+      s.hideBoard(); this.ui.hush(); s.irisTo = 0; await this.wait(.5); if (gone()) return; s.showReal(ph); this.ui.credit(ph.credit); this.sound.play('sparkle'); s.irisTo = 1; await this.wait(.5); if (gone()) return;
+      await this.speak(b, () => this.stageIt({ ...b, act: b.act && !ROAMING.includes(b.act) ? b.act : 'point' })); if (gone()) return; await this.wait(2.6); if (gone()) return; this.ui.hush();
+      s.irisTo = 0; await this.wait(.5); if (gone()) return; s.hideReal(); this.ui.credit(''); s.irisTo = 1; await this.wait(.4); return;
+    }
     if (b.t === 'go') {
       s.hideBoard(); this.ui.hush(); s.leave(); await this.wait(.65); if (gone()) return; this.sound.play('whoosh'); s.irisTo = 0; await this.wait(.5); if (gone()) return;
-      const g = s.cast.get('guest'), stay = b.who === 'guest'; if (!stay) s.dropGuest(); else if (g) g.g.style.display = 'none';
-      s.startRide(b.by); this.sound.ride(); s.irisTo = 1; for (const id of ['nova', 'bolt', 'pip']) s.cast.get(id).mood = 'excited';
+      const g = s.cast.get('guest'), hangs = this.rides(b, script, i); if (!hangs) { if (b.who !== 'guest') s.dropGuest(); else if (g) g.g.style.display = 'none'; }
+      s.startRide(b.by, hangs); if (hangs) this.later(1.5, () => { const q = s.cast.get('bolt'); if (q && s.ride) { q.look = [-.9, .8]; q.mood = 'silly'; } }); this.sound.ride(); s.irisTo = 1; for (const id of ['nova', 'bolt', 'pip']) s.cast.get(id).mood = 'excited';
       const t0 = this.wait(3.1); await this.speak(b, () => { const p = s.cast.get(b.who); if (p) p.mood = b.mood; }); await t0; if (gone()) return; this.ui.hush(); s.ride.off = s.ride.t; this.sound.play('whoosh'); await this.wait(.35); if (gone()) return;
-      s.irisTo = 0; await this.wait(.5); if (gone()) return; s.dropGuest(); s.endRide(); s.setPlace(b.to, b.scenery); if (this.comesAlong(script, i)) this.enter(); s.arrive(); s.camTo = { x: 0, y: 0, z: 1 }; for (const id of ['nova', 'bolt', 'pip']) { const p = s.cast.get(id); p.mood = 'happy'; } this.sound.music(1, b.to); s.irisTo = 1; await this.wait(1.25); if (gone()) return; s.cast.get('bolt').act('jump'); await this.wait(.3); return;
+      s.irisTo = 0; await this.wait(.5); if (gone()) return; s.dropGuest(); s.endRide(); s.setPlace(b.to, b.scenery); if (hangs || this.comesAlong(script, i)) this.enter(); s.arrive(); s.camTo = { x: 0, y: 0, z: 1 }; for (const id of ['nova', 'bolt', 'pip']) { const p = s.cast.get(id); p.mood = 'happy'; } this.sound.music(1, b.to); s.irisTo = 1; await this.wait(1.25); if (gone()) return; s.cast.get('bolt').act('jump'); if (hangs && s.cast.get('guest')) s.cast.get('guest').act('wobble'); await this.wait(.3); return;
     }
     if (b.t === 'ask') {
       s.hideBoard(); s.asking = true; for (const w of s.bits) if (w.kind === 'word') w.life = Math.min(w.life, w.t + .2); s.layout(); const step = this.step, out = this.out, tidy = () => { this.ui.clearChoices(); s.asking = false; s.layout(); }; let chosen = null, show; const pick = Promise.race([out, new Promise(r => { show = r; }).then(() => this.hop || step !== this.step || gone() ? out : this.ui.choices(b.choices))]); pick.then(c => { chosen = c; });

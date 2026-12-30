@@ -28,7 +28,7 @@ export const ready = () => !!(process.env.WB_STORE_DIR || process.env.BLOB_READ_
 export const files = process.env.WB_STORE_DIR ? folder(process.env.WB_STORE_DIR) : cloud;
 
 const INDEX = 'shelf.json', textOf = f => new Response(f.body).text();
-export const cardOf = (id, s) => ({ id, q: s.q, title: s.title, icon: s.icon, at: s.at, topic: s.topic, cover: s.cover, clips: s.clips, packs: s.packs });
+export const cardOf = (id, s) => ({ id, q: s.q, title: s.title, icon: s.icon, at: s.at, topic: s.topic, cover: s.cover, clips: s.clips, packs: s.packs, rev: s.rev });
 
 // The shelf: a card for every story, and the ids of removed ones so that no device brings them back.
 export async function shelf() {

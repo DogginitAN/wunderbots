@@ -37,6 +37,6 @@ export const PUT = request => handle(request, async (id, n) => {
 export const DELETE = request => handle(request, async id => {
   if (!id) return no('bad_story', 400);
   let packs = 0; await changeShelf(x => { packs = (x.stories.find(o => o.id === id) || {}).packs || 0; return { ...x, stories: x.stories.filter(o => o.id !== id), gone: [...x.gone.filter(g => g !== id), id].slice(-1000) }; });
-  await files.remove([story(id), ...Array.from({ length: packs }, (_, i) => pack(id, i + 1))]);
+  await files.remove([story(id), `stories/${id}/before-photo.json`, ...Array.from({ length: packs }, (_, i) => pack(id, i + 1))]);
   return Response.json({ ok: true }, { headers: HEAD });
 });

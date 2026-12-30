@@ -201,6 +201,7 @@ class Puppet {
       rh = [rh[0] + Math.sin(t * 4.1) * 13, rh[1] - 14 + Math.sin(t * 5.3) * 15]; lh = [lh[0] + Math.sin(t * 3.7) * 9, lh[1] + Math.cos(t * 4.7) * 12];
     }
     if (this.carry) { rot = this.lean + Math.sin(t * 9) * 5; squash = .1; lh = [-52, -52 + Math.sin(t * 17) * 14]; rh = [52, -52 - Math.sin(t * 17) * 14]; step = Math.sin(t * 19); stepping = true; }
+    if (this.dangle) { lift = 0; squash = .05; rot = Math.sin(t * 5.1 + this.seed) * 6; lh = [-16, -84 + Math.sin(t * 9) * 6]; rh = [16, -84 - Math.sin(t * 9) * 6]; step = Math.sin(t * 13); stepping = true; } // holding on for dear life
     const a = this.action;
     if (a) {
       a.t += dt; const u = a.t / a.dur, S = Math.sin, P = Math.PI;
@@ -261,7 +262,7 @@ class Puppet {
     const sq = this.sp('sq', squash, dt, 260, 14), up = this.sp('up', lift, dt, 420, 38);
     const S0 = c.scale * this.size * grow;
     this.g.setAttribute('transform', `translate(${(this.x + jx + go).toFixed(1)} ${this.y.toFixed(1)}) scale(${S0.toFixed(3)})`);
-    this.shadow.setAttribute('opacity', this.noLegs ? 0 : (.24 * (1 - clamp(up / 220, 0, .7)) * (1 - (this.dug || 0))).toFixed(2));
+    this.shadow.setAttribute('opacity', this.noLegs || this.dangle ? 0 : (.24 * (1 - clamp(up / 220, 0, .7)) * (1 - (this.dug || 0))).toFixed(2));
     this.shadow.setAttribute('rx', (c.w * .5 * (1 - clamp(up / 320, 0, .5))).toFixed(1));
     this.air.setAttribute('transform', `translate(0 ${(-up).toFixed(1)}) rotate(${rot.toFixed(1)} 0 ${-c.leg - c.h * (turning ? .5 : 0)}) scale(${flipX.toFixed(3)} 1)`);
     this.body.setAttribute('transform', `translate(0 ${-c.leg + (this.noLegs ? c.leg : 0)}) scale(${(1 - sq * .8).toFixed(3)} ${(1 + sq).toFixed(3)})`);

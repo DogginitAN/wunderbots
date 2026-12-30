@@ -45,12 +45,15 @@ const RIDES = {
   digger: { sky: ['#6b3520', '#2e130a'], fleck: '#c98a5e', back: P('M250 -84L430 0L250 104Z', '#c9d2de') + P('M282 -66L300 82M330 -44L346 58M376 -24L386 36', 'none', 'stroke="#8893a5" stroke-width="13"') + R(-330, -120, 590, 230, '#ffa41b', 44) + R(-262, -92, 460, 140, '#fff0cf', 40), front: P('M-262 20H198V48Q198 48 260 30V84Q260 120 216 120H-286Q-330 120 -330 76V20Z', '#ffa41b') + R(-330, 118, 560, 62, '#3b2f45', 31) + many(5, i => C(-280 + i * 114, 149, 21, '#7e7190')) },
 };
 
+// There are only three seats, so a guest who comes along hangs on underneath: where the rope ladder is tied on, how far back the wind blows it, and its length.
+const HANG = { rocket: [-130, 96, 36, 98], submarine: [-110, 128, 34, 88], balloon: [-226, 14, 17, 52], digger: [-292, 64, 52, 60] };
+
 class Stage {
   constructor(svg) {
     this.svg = svg; this.t = 0; this.cam = { x: 0, y: 0, z: 1 }; this.camTo = { x: 0, y: 0, z: 1 }; this.bits = []; this.pics = []; this.shakeT = 0; this.cast = new Map();
     el('rect', { x: -900, y: -1500, width: 1800, height: 1504 }, el('clipPath', { id: 'ground' }, el('defs', {}, svg))); // what is below the floor while digging
     this.world = el('g', {}, svg);
-    this.backG = el('g', {}, this.world); this.propG = el('g', {}, this.world); this.ambG = el('g', {}, this.world); this.castG = el('g', {}, this.world); this.fxW = el('g', { 'pointer-events': 'none' }, this.world);
+    this.backG = el('g', {}, this.world); this.propG = el('g', {}, this.world); this.ambG = el('g', {}, this.world); this.realG = el('g', { 'pointer-events': 'none' }, this.world); this.castG = el('g', {}, this.world); this.fxW = el('g', { 'pointer-events': 'none' }, this.world);
     this.rideG = el('g', {}, svg); this.boardG = el('g', {}, svg); this.fxG = el('g', { 'pointer-events': 'none' }, svg);
     this.iris = el('path', { fill: INK, 'fill-rule': 'evenodd', 'pointer-events': 'none' }, svg); this.irisR = 1; this.irisTo = 1; this.lift = this.liftTo = 0;
     this.fit(); this.setPlace('clubhouse');
@@ -97,7 +100,7 @@ class Stage {
   }
   layout(snap) {
     if (!this.cast || !this.cast.size) return;
-    const gu = this.cast.get('guest'), U = Math.min(this.W, 1180) / 1000, board = !!this.board || !!this.asking, big = (this.wide ? 1.04 : .92);
+    const gu = this.cast.get('guest'), U = Math.min(this.W, 1180) / 1000, board = !!this.board || !!this.asking || !!this.real, big = (this.wide ? 1.04 : .92) * (this.real ? .8 : 1);
     const X = gu ? { nova: -330, bolt: -128, pip: 42, guest: 290 } : { nova: -265, bolt: 0, pip: 245 }, deep = { nova: -6, bolt: 16, pip: 34, guest: 6 };
     const k = this.crowd ? .8 : 1;
     for (const [id, p] of this.cast) { p.room = this.W / 2; p.tx = X[id] * U * k; p.ty = FLOOR + deep[id] + (board ? -14 - deep[id] * .6 : 0); p.tsize = big * (board ? (this.wide ? .66 : .74) : 1) * (this.small || 1); if (snap) { p.x = p.tx; p.y = p.ty; p.size = p.tsize; } }
@@ -115,11 +118,21 @@ class Stage {
     this.board = { g, k: 0, v: 0, to: 1 }; this.layout();
   }
   hideBoard(now) { const b = this.board; if (!b) return; this.board = null; this.layout(); if (now) { b.g.remove(); this.pics = this.pics.filter(p => p.kind !== 'board'); } else { b.to = 0; this.leaving = b; } }
+  // Out of the cartoon and into the real world: a photograph fills the screen, and everyone stands in front of it looking up.
+  // A photo of about the same shape as the screen fills it. Any other is shown whole, with its own colours blurred behind it.
+  showReal(ph) {
+    this.hideReal(); this.hideBoard(true); const g = this.realG, near = (this.W / this.H) / (ph.w / ph.h), fill = near > .74 && near < 1.35, pic = (href, x, y, w, h, how, into) => el('image', { href, x, y, width: w, height: h, preserveAspectRatio: 'xMidYMid ' + how }, into);
+    const W = this.W * 1.16, H = this.H * 1.16; pic(ph.blur, -W / 2, this.top - this.H * .08, W, H, 'slice', g);
+    const move = el('g', {}, g), top = this.top + (this.wide ? 14 : 100), tall = FLOOR - (this.wide ? 60 : 100) - top, k = Math.min(this.W / ph.w, tall / ph.h), w = ph.w * k, h = ph.h * k, y = top + (tall - h) / 2;
+    if (fill) pic(ph.url, -this.W / 2 - 8, this.top - 8, this.W + 16, this.H + 16, 'slice', move); else { el('rect', { x: -w / 2 - 6, y: y - 6, width: w + 12, height: h + 12, fill: '#fff' }, move); pic(ph.url, -w / 2, y, w, h, 'meet', move); }
+    this.real = { move, t: 0, y: fill ? this.top + this.H * .45 : y + h / 2 }; this.camTo = { x: 0, y: 0, z: 1 }; this.cam = { x: 0, y: 0, z: 1 }; this.layout(true);
+  }
+  hideReal() { if (!this.real) return; this.real = null; this.realG.textContent = ''; this.layout(true); }
   focus(id) {
-    const p = this.cast.get(id);
-    for (const q of this.cast.values()) { q.lookLock = true; if (!p || q === p) { q.look = [p && this.board ? 0 : (this.cast.get('guest') && q.id !== 'guest' ? .45 : q.id === 'guest' ? -.45 : 0), this.board && Math.sin(this.t) > .2 ? -.9 : 0]; q.lookLock = false; } else q.look = this.board ? [clamp(-q.tx / 260, -1, 1), -1] : [Math.sign(p.tx - q.tx) * .95, clamp((p.spec.h < 170 ? .4 : 0), -1, 1)]; }
-    if (p) p.pointDir = this.board ? (p.tx > 0 ? -1 : 1) : p.tx > 0 ? -1 : 1;
-    this.camTo = p && !this.board ? this.frame(p.tx) : { x: 0, y: 0, z: 1 };
+    const p = this.cast.get(id), up = !!(this.board || this.real);
+    for (const q of this.cast.values()) { q.lookLock = true; if (!p || q === p) { q.look = [p && up ? 0 : (this.cast.get('guest') && q.id !== 'guest' ? .45 : q.id === 'guest' ? -.45 : 0), up && Math.sin(this.t) > .2 ? -.9 : 0]; q.lookLock = false; } else q.look = up ? [clamp(-q.tx / 260, -1, 1), -1] : [Math.sign(p.tx - q.tx) * .95, clamp((p.spec.h < 170 ? .4 : 0), -1, 1)]; }
+    if (p) p.pointDir = up ? (p.tx > 0 ? -1 : 1) : p.tx > 0 ? -1 : 1;
+    this.camTo = p && !up ? this.frame(p.tx) : { x: 0, y: 0, z: 1 };
   }
   // Lean in towards whoever is talking, but never so far that somebody else falls out of the picture.
   frame(x) {
@@ -140,18 +153,25 @@ class Stage {
     this.bits.push({ kind: 'word', n: g, x, y, t: 0, life: 1.7 });
   }
   burst(n = 90) { if (this.calm) n = 12; const cols = ['#ff4f6d', '#ffd43b', '#33b8c9', '#8245e6', '#25ad55', '#fff']; for (let i = 0; i < n; i++) { const e = el(i % 3 ? 'rect' : 'circle', i % 3 ? { x: -8, y: -5, width: 16, height: 10, rx: 2, fill: cols[i % 6] } : { r: 7, fill: cols[i % 6] }, this.fxG); this.bits.push({ kind: 'bit', n: e, x: (Math.random() - .5) * this.W, y: this.top - Math.random() * 500, vx: (Math.random() - .5) * 60, vy: 170 + Math.random() * 190, r: Math.random() * 360, vr: (Math.random() - .5) * 500, t: 0, life: 6 }); } }
-  startRide(kind) {
+  startRide(kind, hanging) {
     this.letGo(); for (const p of this.cast.values()) p.drop = 0;
     const r = RIDES[kind] || RIDES.rocket; this.ride = { kind, t: 0, stars: [] }; const g = this.rideG; g.textContent = ''; g.innerHTML = R(-1600, 600, 3200, 1500, r.sky[1]) + sky(r.sky[0], r.sky[1], 'ride');
     this.ride.fl = Array.from({ length: 34 }, () => { const o = { n: el('rect', { height: 3 + Math.random() * 6, width: 20 + Math.random() * 90, rx: 4, fill: r.fleck, opacity: .25 + Math.random() * .5 }, g), x: (Math.random() - .5) * this.W * 1.3, y: this.top + Math.random() * this.H, v: 500 + Math.random() * 900 }; return o; });
     const ship = this.ride.ship = el('g', {}, g);
+    const guest = hanging && this.cast.get('guest'), tow = guest && el('g', {}, ship);
     if (r.flame) this.ride.flame = el('path', { fill: '#ffb21a' }, ship);
     el('g', {}, ship).innerHTML = r.back; const seat = el('g', {}, ship); el('g', {}, ship).innerHTML = r.front;
     ['nova', 'bolt', 'pip'].forEach((id, i) => { const p = this.cast.get(id); if (!p) return; seat.appendChild(p.g); p.noLegs = true; const bal = kind === 'balloon'; p.x = p.tx = (i - 1) * (bal ? 122 : 135) - (bal ? 0 : 34); p.y = p.ty = bal ? 66 : 74; p.size = p.tsize = bal ? .66 : .56; p.look = [.7, 0]; p.lookLock = true; });
+    if (guest) {
+      const [x, y, back, long] = HANG[kind] || HANG.rocket, size = Math.min(.6, 172 / guest.spec.h, 170 / guest.spec.w), tall = guest.spec.h * size, end = long + tall * .5, w = 21;
+      let d = `M${-w} 0V${end}M${w} 0V${end}`; for (let i = 22; i < end; i += 32) d += `M${-w} ${i}H${w}`;
+      for (const [c, sw] of [['#7a4a22', 11], ['#e9b872', 6]]) el('path', { d, fill: 'none', stroke: c, 'stroke-width': sw, 'stroke-linecap': 'round' }, tow);
+      tow.appendChild(guest.g); Object.assign(guest, { x: 0, tx: 0, y: long + tall, ty: long + tall, size, tsize: size, dangle: true, action: null, mood: 'surprised', look: [.6, -.9], lookLock: true }); this.ride.tow = { g: tow, x, y, back };
+    }
     this.world.style.display = 'none';
     for (const b of this.bits.splice(0)) b.n.remove();
   }
-  endRide() { for (const id of ['nova', 'bolt', 'pip']) { const p = this.cast.get(id); if (p) { p.noLegs = false; this.castG.appendChild(p.g); } } this.rideG.textContent = ''; this.ride = null; this.world.style.display = ''; this.layout(true); }
+  endRide() { const g = this.cast.get('guest'); if (g && g.dangle) { g.dangle = false; this.castG.appendChild(g.g); } for (const id of ['nova', 'bolt', 'pip']) { const p = this.cast.get(id); if (p) { p.noLegs = false; this.castG.appendChild(p.g); } } this.rideG.textContent = ''; this.ride = null; this.world.style.display = ''; this.layout(true); }
   update(dt) {
     const t = this.t += dt;
     const k = 1 - Math.exp(-2.6 * dt); for (const q of ['x', 'y', 'z']) this.cam[q] = lerp(this.cam[q], this.camTo[q], k);
@@ -162,6 +182,7 @@ class Stage {
       if (c.letters) c.letters.forEach((l, i) => { if (c.t > l.at) { l.v += ((1 - l.k) * 210 - l.v * 13) * dt; l.k += l.v * dt; } l.g.setAttribute('transform', `translate(${l.x.toFixed(1)} ${(c.y + Math.sin(c.t * 5 + i * .6) * 7 + (1 - l.k) * 60).toFixed(1)}) rotate(${(Math.sin(c.t * 3.1 + i) * 4).toFixed(1)}) scale(${Math.max(.001, l.k).toFixed(3)})`); }); }
     for (const p of this.cast.values()) p.update(dt, t);
     for (const p of this.pics) p.update(dt);
+    if (this.real) { const r = this.real; r.t += dt; const z = this.calm ? 1 : 1 + .07 * Math.min(1, r.t / 9); r.move.setAttribute('transform', `translate(0 ${r.y}) scale(${z.toFixed(4)}) translate(0 ${-r.y})`); }
     if (this.hands) this.hands.update(dt);
     for (const b of [this.board, this.leaving]) if (b) { b.v += ((b.to - b.k) * 90 - b.v * 12) * dt; b.k += b.v * dt; b.g.setAttribute('transform', `translate(0 ${((b.k - 1) * (this.H * .5 + 420)).toFixed(1)}) rotate(${(b.v * 1.1).toFixed(2)})`); if (b === this.leaving && b.k < .02) { b.g.remove(); this.leaving = null; if (!this.board) this.pics = this.pics.filter(p => p.kind !== 'board'); } }
     for (const o of this.amb) {
@@ -171,7 +192,7 @@ class Stage {
       else if (o.kind === 'clouds') { o.x += dt * (7 + o.r); if (o.x > 1000) o.x = -1000; o.n.setAttribute('transform', `translate(${o.x.toFixed(1)} ${o.y})`); }
       else o.n.setAttribute('transform', `translate(${(o.x + Math.sin(t * .5 + o.p) * 40).toFixed(1)} ${(o.y * .8 + Math.cos(t * .4 + o.p) * 30).toFixed(1)})`);
     }
-    if (this.ride) { const r = this.ride; r.t += dt; const e = 1 - Math.pow(1 - clamp(r.t / 1.1, 0, 1), 3), sc = (this.wide ? 1.12 : .92), up = r.kind === 'balloon' ? 170 : 0; r.ship.setAttribute('transform', `translate(${(-this.W * (1 - e) + (r.off ? 1500 * (r.t - r.off) ** 2 * 2.4 : 0) + Math.sin(t * 1.3) * 16).toFixed(1)} ${(this.top + this.H * .44 + up + Math.sin(t * 2.2) * 15).toFixed(1)}) rotate(${(Math.sin(t * 1.7) * 3.4).toFixed(2)}) scale(${sc})`); if (r.flame) { const f = 130 + Math.sin(t * 37) * 34; r.flame.setAttribute('d', `M-336 -62Q${-336 - f * 1.3} -26 ${-336 - f * 1.7} 0Q${-336 - f * 1.3} 26 -336 62Z`); } for (const f of r.fl) { f.x -= f.v * dt; if (f.x < -this.W / 2 - 120) { f.x = this.W / 2 + 60; f.y = this.top + Math.random() * this.H; } f.n.setAttribute('transform', r.kind === 'balloon' ? `translate(${f.x} ${f.y}) scale(.5 1.6)` : `translate(${f.x} ${f.y})`); } }
+    if (this.ride) { const r = this.ride; r.t += dt; const e = 1 - Math.pow(1 - clamp(r.t / 1.1, 0, 1), 3), sc = (this.wide ? 1.12 : .92), tow = r.tow, up = r.kind === 'balloon' ? (tow && this.wide ? 118 : 170) : 0; if (tow) { const pull = (1 - e) * 30 + (r.off ? Math.min(34, (r.t - r.off) * 110) : 0); tow.g.setAttribute('transform', `translate(${tow.x} ${tow.y}) rotate(${(tow.back + pull + Math.sin(t * 2.3) * (this.calm ? 3 : 11) + Math.sin(t * 5.7) * 2).toFixed(1)})`); } r.ship.setAttribute('transform', `translate(${(-this.W * (1 - e) + (r.off ? 1500 * (r.t - r.off) ** 2 * 2.4 : 0) + Math.sin(t * 1.3) * 16 + (tow ? 64 : 0)).toFixed(1)} ${(this.top + this.H * (tow ? .37 : .44) + up + Math.sin(t * 2.2) * 15).toFixed(1)}) rotate(${(Math.sin(t * 1.7) * 3.4).toFixed(2)}) scale(${sc})`); if (r.flame) { const f = 130 + Math.sin(t * 37) * 34; r.flame.setAttribute('d', `M-336 -62Q${-336 - f * 1.3} -26 ${-336 - f * 1.7} 0Q${-336 - f * 1.3} 26 -336 62Z`); } for (const f of r.fl) { f.x -= f.v * dt; if (f.x < -this.W / 2 - 120) { f.x = this.W / 2 + 60; f.y = this.top + Math.random() * this.H; } f.n.setAttribute('transform', r.kind === 'balloon' ? `translate(${f.x} ${f.y}) scale(.5 1.6)` : `translate(${f.x} ${f.y})`); } }
     this.bits = this.bits.filter(b => { b.t += dt; if (b.t > b.life) { b.n.remove(); return false; } if (b.kind === 'fx') { const u = b.t / b.life; b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.n.setAttribute('transform', `translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) scale(${lerp(b.s0, b.s1, u).toFixed(2)})`); b.n.setAttribute('opacity', ((b.o || 1) * Math.min(1, (1 - u) * 2.5)).toFixed(2)); return true; } if (b.kind === 'word') { const a = Math.min(1, b.t / .3), s = (1 + 2.4 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2)) * (b.t > b.life - .22 ? (b.life - b.t) / .22 : 1); b.n.setAttribute('transform', `translate(${b.x} ${b.y}) rotate(${-7 + Math.sin(t * 9) * 2}) scale(${Math.max(.001, s).toFixed(3)})`); } else { b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt; b.n.setAttribute('transform', `translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.r.toFixed(0)})`); } return true; });
     this.irisR += clamp(this.irisTo - this.irisR, -dt * 2.1, dt * 2.1); const big = Math.hypot(this.W, this.H) * .6, r = Math.max(0, this.irisR * big), my = this.top + this.H * .55;
     this.iris.style.display = this.irisR > .99 ? 'none' : ''; this.iris.setAttribute('d', `M-2600 -2600H2600V2600H-2600Z` + (r > 1 ? `M${-r} ${my}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z` : ''));

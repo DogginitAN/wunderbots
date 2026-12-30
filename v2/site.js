@@ -33,7 +33,7 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
     for (const id of online.gone) await act('readwrite', s => s.delete(id)).catch(() => {}); // removed on another device
     await list();
     for (const [id, v] of await local()) {
-      const up = online.stories.find(c => c.id === id); if (up && up.clips > Object.keys(JSON.parse(v.audio || '{}')).length) { await bring(id); await list(); continue; } if (online.gone.includes(id) || up && v.sent === v.audio.length) continue;
+      const up = online.stories.find(c => c.id === id); if (up && ((up.rev || 0) > (v.rev || 0) || up.clips > Object.keys(JSON.parse(v.audio || '{}')).length)) { await bring(id); await list(); continue; } if (online.gone.includes(id) || up && v.sent === v.audio.length) continue;
       const sent = await send(id, v, up); if (sent) { const now = await act('readonly', s => s.get(id)); if (now) await act('readwrite', s => s.put({ ...now, sent: v.audio.length }, id)); } // it may have gained recordings meanwhile
     }
   }
@@ -52,7 +52,7 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
     for (let i = 0; i < packs.length; i++) await put('&pack=' + (had.packs + i + 1), new Blob(packs[i]));
     const { sent, ...story } = v, r = await (await put('', JSON.stringify({ ...story, cover, clips, packs: count, where, bits }))).json(); delete full[id];
     if (r.gone) { online.gone.push(id); await act('readwrite', s => s.delete(id)); await list(); return false; }
-    online.stories = [...online.stories.filter(c => c.id !== id), { id, q: v.q, title: v.title, icon: v.icon, at: v.at, topic: v.topic, cover, clips, packs: count }]; return true;
+    online.stories = [...online.stories.filter(c => c.id !== id), { id, q: v.q, title: v.title, icon: v.icon, at: v.at, topic: v.topic, cover, clips, packs: count, rev: v.rev }]; return true;
   }
   const full = {}; // stories fetched since the page opened
   const fetched = id => full[id] = full[id] || (async () => { const s = await (await call('shelf?id=' + id)).json(); for (const c in s.bits) keep(c, new Blob([Uint8Array.from(atob(s.bits[c]), x => x.charCodeAt(0))], { type: 'audio/mpeg' })); return s; })().catch(e => { delete full[id]; throw e; });
@@ -65,6 +65,15 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
     for (const c in s.where) { const [p, at, size] = s.where[c]; out.set(c, new Blob([packs[p - 1].slice(at, at + size)], { type: 'audio/mpeg' })); }
     for (const c in s.bits) out.set(c, new Blob([Uint8Array.from(atob(s.bits[c]), x => x.charCodeAt(0))], { type: 'audio/mpeg' }));
     return out;
+  }
+  // A real photograph for a story, ready to show: { url, blur, w, h, credit }, or null. Kept on this device once fetched.
+  async function photo({ of, show }) {
+    const name = 'photo1-' + of + '|' + show, old = await kept(name); let p;
+    if (old) p = JSON.parse(await old.text()); else { p = await (await post('photo', { of, show })).json(); if (p.photo) keep(name, new Blob([JSON.stringify(p)])); }
+    if (!p.photo) return null; const url = 'data:image/jpeg;base64,' + p.photo, img = new Image(); img.src = url; await img.decode();
+    let c = img, size = [img.naturalWidth, img.naturalHeight]; // shrunk to almost nothing, then doubled step by step: a soft blur that costs an iPad nothing
+    for (const w of [16, 32, 64, 128, 256]) { const n = document.createElement('canvas'); n.width = w; n.height = Math.max(6, Math.round(w * size[1] / size[0])); const x = n.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, n.width, n.height); c = n; }
+    return { url, blur: c.toDataURL('image/jpeg', .8), w: img.naturalWidth, h: img.naturalHeight, credit: 'Photo: ' + [p.by || 'Wikimedia Commons', p.licence].filter(Boolean).join(', ') };
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -97,7 +106,7 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
 
   document.body.classList.add('site');
   return {
-    get hello() { return hello; }, ask() { return hello = greet(); }, refresh() { stale = true; sync(); }, listen, bring, sounds,
+    get hello() { return hello; }, ask() { return hello = greet(); }, refresh() { stale = true; sync(); }, listen, bring, sounds, photo,
     speak: (voice, text, tone) => post('speak', { voice, text, tone }).then(r => r.json()),
     use: async n => { if (n === 'user') return { id: async () => 'me' }; if (n === 'db') return { collection: () => shelf }; if (n === 'sample') { const h = await hello; return h.stories ? sample : null; } return null; },
   };

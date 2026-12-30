@@ -9,7 +9,7 @@ const stage = new Stage($('stage')), voice = new Voice(), sound = new Sound();
 const wake = () => { sound.wake(); voice.unlock(); };
 stage.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ui = {
-  title() {}, named(id, n) { names[id] = n; },
+  title() {}, named(id, n) { names[id] = n; }, credit(t) { $('credit').textContent = t; },
   hush() { $('caption').classList.remove('up'); },
   caption(who, line) { const c = $('caption'); c.classList.add('up'); c.style.setProperty('--who', COL[who]); c.firstElementChild.textContent = names[who]; const p = c.lastElementChild; p.textContent = ''; let n = 0; words = line.split(' ').map(w => { const i = document.createElement('i'); i.textContent = w; p.append(i, ' '); const at = n / line.length; n += w.length + 1; return { i, at }; }); },
   progress(k) { for (const w of words) if (k >= w.at) w.i.className = 'on'; },
@@ -20,6 +20,7 @@ const ui = {
   clearChoices() { stage.asking = false; stage.layout(); choiceDone = null; const box = $('choices'); if (!box.firstChild) return; box.classList.add('bye'); setTimeout(() => { if (box.classList.contains('bye')) { box.className = ''; box.textContent = ''; } }, 230); },
 };
 const dir = new Director(stage, voice, sound, ui); dir.hands = new Hands(stage, sound, () => dir.held);
+dir.findPhoto = SITE ? b => SITE.photo(b) : null;
 const spark = new Spark({
   calm: stage.calm, leave: () => sound.play('pop', .5),
   above() { const all = ['nova', 'bolt', 'pip'].map(id => stage.cast.get(id).g.getBoundingClientRect()), size = Math.min(innerWidth, innerHeight) * .06; return { x: (all[0].x + all[2].right) / 2, y: Math.max(size + 12, Math.min(...all.map(r => r.y)) - size - 14) }; },
