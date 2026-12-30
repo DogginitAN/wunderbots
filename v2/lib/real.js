@@ -33,7 +33,7 @@ async function open(words) {
 }
 export async function candidates({ of, show }) {
   let busy = false; const told = {}, look = (name, job) => job.then(l => { told[name] = l.length; return l; }, e => { busy = true; told[name] = e.message; return []; });
-  const [wiki, found] = await Promise.all([(async () => { const a = await look('lead', lead(of)); return [...a, ...await look('article', inside(of))].map(fromWiki); })(), look('openverse', open(show))]);
+  const [wiki, found] = await Promise.all([(async () => { const a = await look('lead', lead(of)); return [...a, ...await look('article', inside(of))].map(fromWiki); })(), look('openverse', open(show).then(async l => l.length > 3 ? l : [...l, ...await open(of.replace(/\(.*?\)/g, '').trim())]))]);
   const seen = new Set(), out = [], add = p => { if (!p || seen.has(p.title + p.by) || p.w < 640 || p.w / p.h < .6 || p.w / p.h > 2.4) return; seen.add(p.title + p.by); out.push({ ...p, by: p.by.slice(0, 60), licence: p.licence.slice(0, 30) }); };
   for (let i = 0; i < 40 && out.length < 12; i++) { add(wiki[i]); add(found[i]); }
   console.log('photo search', JSON.stringify({ of, show, ...told }), out.length); return Object.assign(out.slice(0, 12), { busy });
