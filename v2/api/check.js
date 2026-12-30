@@ -34,7 +34,7 @@ export async function GET(request) {
       await Promise.all([0, 1].map(async k => { for (let i = k; i < ids.length; i += 2) await one(ids[i]); })); return Response.json(out, { headers: { 'cache-control': 'no-store' } });
     }
     const want = { of: at.searchParams.get('of'), show: at.searchParams.get('show') };
-    const notes = {}, p = await realPhoto(want, n => Object.assign(notes, n)); if (at.searchParams.get('see') === 'text') return Response.json(p, { headers: { 'cache-control': 'no-store' } });
+    const notes = {}, p = await realPhoto(want, n => Object.assign(notes, n)); if (at.searchParams.get('see') === 'text') return new Response(JSON.stringify(p).padEnd(120000), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     if (at.searchParams.has('see') && p.photo) return new Response(Buffer.from(p.photo, 'base64'), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     delete notes.small; return Response.json({ want, ...notes, took: Date.now() - t0, none: p.none, title: p.title, by: p.by, licence: p.licence, bytes: p.photo && p.photo.length * .75 | 0 }, { headers: { 'cache-control': 'no-store' } });
   }
