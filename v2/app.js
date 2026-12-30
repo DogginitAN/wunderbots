@@ -37,7 +37,7 @@ function settle() {
   if (body.dataset.view !== 'home') return; const k = stage.H / (innerHeight || 1), top = $('form').getBoundingClientRect().top * k + stage.top, under = document.querySelector('h1').getBoundingClientRect().bottom * k + stage.top; if (!(top > 0)) return;
   stage.liftTo = Math.max(0, FLOOR + 40 - top); stage.small = clamp((top - under - 50) / (stage.wide ? 330 : 292), .6, stage.wide ? 1 : 1.15); stage.layout();
 }
-function goHome() { spark.off(); leave(); clubhouse(true); sound.music(0); note(''); $('askTitle').textContent = 'What do you want to know?'; view('home'); browsing = false; drawShelf(); tell([['nova', 'What shall we find out next?']]); }
+function goHome() { unhear(); spark.off(); leave(); clubhouse(true); sound.music(0); note(''); $('askTitle').textContent = 'What do you want to know?'; view('home'); browsing = false; drawShelf(); tell([['nova', 'What shall we find out next?']]); }
 // Leaving in the middle: remember the place, and let a story that is well under way finish being written, so it is waiting on the shelf.
 function leave() {
   const ep = now; now = null; if (!ep || !ep.script) return; const early = !(ep.i > 2); if (ep.script.cancel && !ep.script.done && early) { ep.script.cancel(); return; }
@@ -55,6 +55,7 @@ const placeOf = e => { const p = (store.get('places') || {})[spot(e)]; return Ar
 let telling = 0;
 // Reads lines aloud one after another, lighting up the thing each one belongs to: [who, line, element].
 async function tell(lines) {
+  if (rec) return; // she is talking: nobody talks over her
   const me = ++telling, where = body.dataset.view, held = where === 'hand'; voice.hush(); if (!held) { voice.stop(); dir.ahead = new Map(); } document.querySelectorAll('.lit').forEach(e => e.classList.remove('lit'));
   for (const [who, line, el] of lines) {
     if (!line) continue; if (me !== telling || body.dataset.view !== where) return; if (el) el.classList.add('lit');
@@ -83,7 +84,7 @@ async function perform(ep, from = 0) {
 function handy() { $('hand').hidden = !sampler || !now || now.i === undefined || now.busy && !dir.held; }
 let wanted = null; // the story tapped last, while it is on its way
 async function watch(ep, asked) {
-  wanted = ep; wake(); if (!asked) spark.off();
+  unhear(); wanted = ep; wake(); if (!asked) spark.off();
   if (ep.away) { // made on another device, so its lines have to come here first
     note('Getting your story...'); tell([['nova', 'Here it comes!']]); let s; try { s = entry(ep.id, await SITE.bring(ep.id)); } catch (e) {} if (wanted !== ep || body.dataset.view !== 'home') return;
     if (!s) { note(siteTrouble('offline'), 'offline'); return; } ep = s;
@@ -96,6 +97,7 @@ async function filler() { const [w, mood, line, act] = FILL[fillAt++ % FILL.leng
 let sampler = null; const sampleReady = use('sample').then(s => { sampler = s; handy(); return s; });
 
 async function ask(q, by) {
+  unhear();
   q = q.replace(/\s+/g, ' ').trim(); if (q.length < 3) { note('Tell the robots what you are wondering about.', 'what'); return; }
   const old = [...BUILT_IN, ...saved].find(e => e.q.toLowerCase().replace(/\W/g, '') === q.toLowerCase().replace(/\W/g, '')); $('q').value = ''; $('q').blur(); if (!spark.on) spark.from(by || $('go')); if (old) return watch(old, true);
   wake(); clubhouse(); view('show'); $('hand').hidden = true;
@@ -137,9 +139,9 @@ function readEnd() { tell([['nova', $('answer').textContent, $('answer')], ...($
 // ---- hand up: ask in the middle of a story
 function storySoFar(ep) { return ep.script.beats.slice(0, ep.i + 1).map(b => b.t === 'guest' ? `(${b.name} the guest arrives)` : b.t === 'go' ? `(they travel to ${b.to})` : b.line ? `${b.who}: ${b.line}` : '').filter(Boolean).join('\n').slice(-5000); }
 function handUp() { if (!now || dir.held && body.dataset.view !== 'show') return; dir.hold(true); sound.music(0); spare = now; $('askTitle').textContent = 'What are you wondering?'; view('hand'); tell([['nova', 'What are you wondering?', $('mic')], ...[...$('quick').children].map(b => ['nova', b.dataset.say, b])]); }
-function handDown() { spark.off(); quietly(); view('show'); sound.music(1, stage.place); dir.hold(false); body.classList.remove('held'); spare = null; }
+function handDown() { unhear(); spark.off(); quietly(); view('show'); sound.music(1, stage.place); dir.hold(false); body.classList.remove('held'); spare = null; }
 async function aside(q, by) {
-  quietly(); q = q.trim(); if (q.length < 3) return note('Tell the robots what you are wondering about.', 'what'); if (!sampler) return; if (!spark.on) spark.from(by || $('go')); note(''); $('q').value = ''; $('q').blur(); const ep = spare || now, at = ep.i; spare = null;
+  unhear(); quietly(); q = q.trim(); if (q.length < 3) return note('Tell the robots what you are wondering about.', 'what'); if (!sampler) return; if (!spark.on) spark.from(by || $('go')); note(''); $('q').value = ''; $('q').blur(); const ep = spare || now, at = ep.i; spare = null;
   dir.stop(); if (stage.ride) stage.endRide(); stage.irisTo = 1; ui.clearChoices(); stage.hideBoard(); stage.layout(); body.classList.remove('held'); view('show'); wake(); sound.music(1, stage.place); $('hand').hidden = true;
   const me = dir.run, a = { t: 'say', who: 'nova', mood: 'thinking', line: 'Hands up! Somebody has a question. ' + q }; dir.ahead = new Map(); voice.prepBeat(a); const s = write(sampler, asidePrompt(q, ep.title, storySoFar(ep)), { aside: true, ask: { q, aside: { title: ep.title, story: storySoFar(ep) } } });
   await dir.ready(a, me, filler); if (dir.run !== me || now !== ep) return s.cancel();
@@ -162,6 +164,7 @@ function book(title, i, fn, { story, ic }) {
   d.append(b, say); return d;
 }
 async function readTitle(title, story, btn) {
+  if (rec) return;
   quietly(); const me = telling, key = voice.key('nova', title), st = voice.studio; wake(); voice.stop(); dir.ahead = new Map(); btn.classList.add('on');
   try {
     let e = story; if (e && e.away) try { e = entry(e.id, await SITE.bring(e.id)) || e; } catch (x) {}
@@ -199,48 +202,52 @@ use('tts').then(t => { voice.setClaude(t); $('voiceNote').textContent = t ? '' :
 { const mine = store.get('voices') || {}; for (const id of ['nova', 'bolt', 'pip', 'guest']) { if (['airy', 'buttery', 'glassy', 'rounded'].includes(mine[id])) voice.cast[id].voice = mine[id]; const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('select'), h = document.createElement('button'); b.textContent = id === 'guest' ? 'Guests' : names[id]; s.id = 'v-' + id; s.setAttribute('aria-label', b.textContent + ' voice'); for (const v of ['airy', 'buttery', 'glassy', 'rounded']) s.append(new Option(v[0].toUpperCase() + v.slice(1), v, false, voice.cast[id].voice === v)); s.onchange = () => { voice.cast[id].voice = mine[id] = s.value; store.set('voices', mine); }; h.textContent = 'Hear it'; h.onclick = () => { voice.stop(); voice.queue(id, id === 'guest' ? 'Hello, my darlings. Mind the craters.' : `Hello! I am ${names[id]}!`); }; d.append(b, s, h); $('voices').append(d); } }
 
 // ---- microphone
+// rec is there from the tap on the microphone until her words are known, and while it is, the robots keep quiet.
+// unhear() is for when she chooses something else instead: the microphone goes off and what it heard is dropped.
+function unhear() { if (!rec) return; const r = rec; rec = null; r.stop(); $('mic').classList.remove('on'); $('note').textContent = ''; for (const p of stage.cast.values()) p.mood = 'happy'; }
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
 $('mic').onclick = () => { if (rec) { rec.stop(); return; } spark.off(); quietly(); wake(); if (SITE && hears) return hear(); const no = () => { note('Tap the box, then the microphone on the keyboard, and say your question.', 'ears'); $('q').focus(); }; if (!Rec) return no();
   let heard = '', bad = false; rec = new Rec(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false; $('mic').classList.add('on'); $('note').textContent = ''; for (const p of stage.cast.values()) p.mood = 'surprised';
-  rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(' '); $('q').value = heard; }; rec.onerror = e => { bad = e.error !== 'no-speech' && e.error !== 'aborted'; }; rec.onend = () => { rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (bad) no(); else if (heard.trim().length > 2) submit(heard, $('mic')); else note('I did not hear that. Try again!', 'again'); };
+  rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(' '); $('q').value = heard; }; rec.onerror = e => { bad = e.error !== 'no-speech' && e.error !== 'aborted'; }; const me = rec; rec.onend = () => { if (rec !== me) return; rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (bad) no(); else if (heard.trim().length > 2) submit(heard, $('mic')); else note('I did not hear that. Try again!', 'again'); };
   try { rec.start(); } catch (e) { rec = null; $('mic').classList.remove('on'); no(); } };
 // On our own website the question is recorded and turned into words by ElevenLabs, because Safari's own dictation does not work from a Home Screen icon.
 let hears = false; if (SITE) SITE.hello.then(h => { hears = !!h.voices && !!(navigator.mediaDevices && window.MediaRecorder); });
 async function hear() {
   sound.ears = true; sound.loud(false); const where = body.dataset.view, mic = $('mic'), r = rec = SITE.listen(loud => mic.style.setProperty('--v', Math.min(1, loud * 7).toFixed(2)));
-  r.ended.then(talked => { sound.ears = false; sound.loud(true); mic.classList.remove('on'); if (body.dataset.view !== where) return; $('note').textContent = ''; if (talked) spark.from(mic); }); // she has finished talking: show that straight away, while the words are worked out
+  r.ended.then(talked => { sound.ears = false; sound.loud(true); if (rec !== r) return; mic.classList.remove('on'); $('note').textContent = ''; if (talked) spark.from(mic); }); // she has finished talking: show that straight away, while the words are worked out
   mic.classList.add('on'); $('note').textContent = 'I am listening...'; for (const p of stage.cast.values()) p.mood = 'surprised';
-  let words; try { words = await r.words; } catch (e) { words = undefined; } rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (body.dataset.view !== where) return;
+  let words; try { words = await r.words; } catch (e) { words = undefined; } if (rec !== r) return; rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (body.dataset.view !== where) return;
   if (!(words && words.length > 2)) spark.drop();
   if (words === null) { note('The microphone is off. Tap the box and type, or ask a grown-up to allow the microphone.', 'ears'); return; }
   if (words && words.length > 2) { $('q').value = words; $('note').textContent = ''; return submit(words, mic); }
   words === undefined ? note('My ears are not working. Try again, or type your question.', 'ears') : note('I did not hear that. Try again!', 'again');
 }
 const submit = (q, by) => body.dataset.view === 'hand' ? aside(q, by) : ask(q, by);
-$('form').onsubmit = e => { e.preventDefault(); wake(); submit($('q').value); };
+$('form').onsubmit = e => { e.preventDefault(); if (rec) { rec.stop(); return; } wake(); // Go! while she is talking means she is done
+  submit($('q').value); };
 for (const t of ['But why?', 'What does that mean?', 'Show me again']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.say = t === 'Show me again' ? 'Show me again!' : t; b.onclick = () => aside(t, b); $('quick').append(b); }
 $('back').onclick = goHome; $('home').onclick = goHome; $('hand').onclick = handUp; $('never').onclick = handDown; $('again').onclick = () => { const b = now.script.beats; watch({ ...now, beats: b }); };
 $('skip').onclick = () => { if (dir.held) $('pause').click(); dir.skip(); };
 $('pause').onclick = () => { const h = !dir.held; dir.hold(h); body.classList.toggle('held', h); handy(); $('pause').setAttribute('aria-label', h ? 'Play' : 'Pause'); sound.music(h ? 0 : 1, stage.place); };
 // Grown-ups is press and hold, because removing a story in there removes it everywhere. Holding Enter or Space works too.
-{ const g = $('grown'); let t = null, opened = false; const off = () => { clearTimeout(t); t = null; g.classList.remove('hold'); }, on = () => { if (t) return; opened = false; g.classList.add('hold'); t = setTimeout(() => { off(); opened = true; quietly(); note(''); if (SITE) { SITE.ask(); tellLeft(); } $('sheet').showModal(); }, 1500); };
+{ const g = $('grown'); let t = null, opened = false; const off = () => { clearTimeout(t); t = null; g.classList.remove('hold'); }, on = () => { if (t) return; opened = false; g.classList.add('hold'); t = setTimeout(() => { off(); opened = true; unhear(); quietly(); note(''); if (SITE) { SITE.ask(); tellLeft(); } $('sheet').showModal(); }, 1500); };
   g.onpointerdown = on; g.onpointerup = g.onpointerleave = g.onpointercancel = off; g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); on(); } }; g.onkeyup = off; g.oncontextmenu = e => e.preventDefault(); g.onclick = () => { if (!opened && body.dataset.view === 'home') { note('Grown-ups: press and hold that button.'); setTimeout(() => { if (/press and hold/.test($('note').textContent)) note(''); }, 3000); } }; }
 $('retell').onclick = () => { wake(); readEnd(); };
-$('q').addEventListener('focus', quietly);
+$('q').addEventListener('focus', () => { unhear(); quietly(); });
 for (const [id, way] of [['less', -1], ['more', 1]]) $(id).onclick = () => { browsing = true; const s = $('shelf'); s.scrollBy({ left: way * Math.max(200, s.clientWidth * .7), behavior: stage.calm ? 'auto' : 'smooth' }); };
 const edges = () => { const s = $('shelf'); $('less').hidden = s.scrollLeft < 30; $('more').hidden = s.scrollLeft + s.clientWidth > s.scrollWidth - 30; }; $('shelf').addEventListener('scroll', edges, { passive: true });
 // Sound needs one touch before it may start, and iPads only count it once the finger lifts, so every lift tries until sound is allowed.
 // The first touch that is not on a button gets a hello, and so does the first one after she has been away for a while.
 let met = false; addEventListener('pointerdown', e => { if (!met && body.dataset.view === 'home' && !e.target.closest('button,input,dialog')) e.stopPropagation(); }, true);
 for (const lift of ['touchend', 'click']) addEventListener(lift, e => {
-  wake(); if (met) return; met = true; if (body.dataset.view !== 'home' || e.target.closest('button,input,dialog')) return;
-  tell([['nova', 'Hello! What do you want to know? Tap the red microphone and ask me! Or tap a picture to watch a story.', $('mic')]]).then(() => { if (!voice.open) met = false; }); const p = stage.cast.get('nova'); p.act('wave');
+  wake(); if (met || rec) return; met = true; if (body.dataset.view !== 'home' || e.target.closest('button,input,dialog')) return;
+  tell([['nova', 'Hello! What do you want to know? Tap the red microphone and ask me! Or tap a picture to watch a story.', $('mic')]]).then(() => { if (!voice.open && !rec) met = false; }); const p = stage.cast.get('nova'); p.act('wave');
 }, { capture: true, passive: true });
  $('shut').onclick = () => { voice.stop(); $('sheet').close(); };
 
 // ---- tickles on the home screen
 const HI = { nova: ['I am Nova! What shall we find out today?', 'wave'], bolt: ['I am Bolt! That tickles!', 'dance'], pip: ['Oh. Hello. I am Pip.', 'wave'] };
-$('stage').addEventListener('pointerdown', e => { wake(); const g = e.target.closest('.puppet'); if (!g || !['home', 'fin'].includes(body.dataset.view)) return; const p = stage.cast.get(g.dataset.id), h = HI[g.dataset.id]; sound.play('boing'); if (!p) return; p.mood = 'excited'; p.act(h ? h[1] : 'wobble'); if (!h || body.dataset.view !== 'home') return; quietly(); dir.ahead = new Map(); dir.speak({ t: 'say', who: p.id, line: h[0] }).then(() => { p.mood = 'happy'; }); });
+$('stage').addEventListener('pointerdown', e => { wake(); const g = e.target.closest('.puppet'); if (!g || !['home', 'fin'].includes(body.dataset.view)) return; const p = stage.cast.get(g.dataset.id), h = HI[g.dataset.id]; sound.play('boing'); if (!p) return; p.mood = 'excited'; p.act(h ? h[1] : 'wobble'); if (!h || rec || body.dataset.view !== 'home') return; quietly(); dir.ahead = new Map(); dir.speak({ t: 'say', who: p.id, line: h[0] }).then(() => { p.mood = 'happy'; }); });
 $('stage').addEventListener('pointermove', e => { if (body.dataset.view !== 'home') return; const x = (e.clientX / innerWidth - .5) * 2; for (const p of stage.cast.values()) p.look = [clamp(x * 1.6 - p.x / 420, -1, 1), clamp((e.clientY / innerHeight - .45) * 1.6, -1, 1)]; });
 
 // Opened again after a while: back to the start of the shelf, with whatever other devices have added since.
