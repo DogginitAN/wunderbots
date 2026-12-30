@@ -10,24 +10,28 @@ const AGENT = { 'user-agent': 'kids-story-photo-picker/1.0' }; // says what it i
 const plain = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&[#\w]+;/g, ' ').replace(/\s+/g, ' ').trim();
 
 async function ask(base, params) {
-  const r = await fetch(`${base}/w/api.php?` + new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params }), { headers: AGENT, signal: AbortSignal.timeout(8000) });
-  if (!r.ok) throw new Error('wikimedia ' + r.status); return ((await r.json()).query || {}).pages || [];
+  for (let go = 0; ; go++) {
+    const r = await fetch(`${base}/w/api.php?` + new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params }), { headers: AGENT, signal: AbortSignal.timeout(8000) });
+    if ((r.status === 429 || r.status >= 500) && go < 2) { await new Promise(f => setTimeout(f, 600 * (go + 1))); continue; }
+    if (!r.ok) throw new Error('wikimedia ' + r.status); const said = await r.json(); if (said.error) throw new Error('wikimedia ' + said.error.code + ' ' + said.error.info); return (said.query || {}).pages || [];
+  }
 }
 const INFO = { prop: 'imageinfo', iiprop: 'url|mime|size|extmetadata', iiextmetadatafilter: 'Artist|LicenseShortName', iiurlwidth: '500' };
-const search = (words, n) => ask(COMMONS, { generator: 'search', gsrnamespace: '6', gsrsearch: words + ' filetype:bitmap', gsrlimit: String(n), ...INFO }).then(p => p.sort((a, b) => a.index - b.index)).catch(() => []);
+const search = (words, n) => ask(COMMONS, { generator: 'search', gsrnamespace: '6', gsrsearch: words + ' filetype:bitmap', gsrlimit: String(n), ...INFO }).then(p => p.sort((a, b) => a.index - b.index)).catch(e => { console.error('photo search', e.message); return []; });
 // The article's own picture is usually the best one, then what a search finds.
 async function lead(of) {
   const [page] = await ask(WIKI, { titles: of, redirects: '1', prop: 'pageimages', piprop: 'name', pilicense: 'free' }).catch(() => []);
   return page && page.pageimage ? ask(COMMONS, { titles: 'File:' + page.pageimage, ...INFO }).catch(() => []) : [];
 }
+// One search at a time, as Wikimedia asks of programs.
 export async function candidates({ of, show }) {
-  const [a, b, c] = await Promise.all([lead(of), search(show, 6), search(of, 6)]), seen = new Set(), out = [];
-  const mixed = [...a, ...Array.from({ length: 6 }, (_, i) => [b[i], c[i]]).flat()];
+  const a = await lead(of), b = await search(show, 8), c = await search(of, 12), seen = new Set(), out = [];
+  const mixed = [...a, ...Array.from({ length: 12 }, (_, i) => [b[i], c[i]]).flat()];
   for (const p of mixed) {
     const i = p && p.imageinfo && p.imageinfo[0], shape = i && i.width / i.height; if (!i || !i.thumburl || seen.has(p.title) || i.mime !== 'image/jpeg' || i.width < 800 || shape < .6 || shape > 2.4) continue;
     seen.add(p.title); const m = i.extmetadata || {}; out.push({ title: p.title, thumb: i.thumburl, by: plain(m.Artist && m.Artist.value).slice(0, 60), licence: plain(m.LicenseShortName && m.LicenseShortName.value).slice(0, 30) });
   }
-  return out.slice(0, 8);
+  console.log('photo search', JSON.stringify({ of, show }), a.length, b.length, c.length, out.length); return out.slice(0, 8);
 }
 const bytes = async url => { const r = await fetch(url, { headers: AGENT, signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('photo ' + r.status); return Buffer.from(await r.arrayBuffer()); };
 
