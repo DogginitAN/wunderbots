@@ -26,7 +26,8 @@ export async function GET(request) {
       const p = await realPhoto(want); if (p.none) return Response.json({ none: true, ...more });
       await files.write(`stories/${id}/before-photo.json`, was, 'application/json'); await files.write(path, JSON.stringify(r.story), 'application/json'); await changeShelf(x => ({ ...x, stories: x.stories.map(s => s.id === id ? cardOf(id, r.story) : s) }));
     }
-    const notes = {}, p = await realPhoto(want, n => Object.assign(notes, n)); if (at.searchParams.has('see') && p.photo) return new Response(Buffer.from(p.photo, 'base64'), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
+    const notes = {}, p = await realPhoto(want, n => Object.assign(notes, n)); if (at.searchParams.get('see') === 'text') return Response.json(p, { headers: { 'cache-control': 'no-store' } });
+    if (at.searchParams.has('see') && p.photo) return new Response(Buffer.from(p.photo, 'base64'), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     return Response.json({ want, ...more, ...notes, took: Date.now() - t0, none: p.none, title: p.title, by: p.by, licence: p.licence, bytes: p.photo && p.photo.length * .75 | 0 }, { headers: { 'cache-control': 'no-store' } });
   }
   const answer = {};
