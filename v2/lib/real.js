@@ -59,21 +59,21 @@ export async function realPhoto(want, note = () => {}) {
   let out = { none: true };
   if (pick) {
     const [p] = await ask(COMMONS, { titles: pick.title, ...INFO, iiurlwidth: '1280' }).catch(() => []), big = p && p.imageinfo && await bytes(p.imageinfo[0].thumburl).catch(() => null), data = big && big.length < 1.5e6 ? big : pick.data;
-    out = { photo: data.toString('base64'), by: pick.by, licence: pick.licence, title: pick.title };
+    out = { photo: data.toString('base64'), by: pick.by, licence: pick.licence, title: pick.title }; note({ small: pick.data.toString('base64') });
   }
   if (ready() && (pick || !all.busy)) await files.write(path, JSON.stringify(out), 'application/json').catch(e => console.error('photo not kept', e.message));
   return out;
 }
 
 // Gives a story saved before there were photos its own real-life moment. The story as it was is kept beside it.
-export async function addReal(id, story, rules) {
+export async function addReal(id, story, rules, hint = '') {
   const beats = JSON.parse(story.beats); if (beats.some(b => b.t === 'real')) return { already: true };
   const lines = beats.map((b, i) => `${i}. ${b.t}${b.who ? ' ' + b.who : ''}${b.name ? ' ' + b.name : ''}: ${b.line || ''}`).join('\n');
   const r = await new Anthropic({ maxRetries: 1 }).beta.messages.create({
     model: process.env.WB_MODEL || 'claude-opus-5-6', max_tokens: 4000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'low' }, system: rules,
-    messages: [{ role: 'user', content: `This finished episode has no "real" line yet. Her question was ${JSON.stringify(story.q)}. Its lines, numbered:\n${lines}\n\nWrite the one real line it needs, to go straight after the draw where a child would most want to see the thing in real life. The lines around it stay as they are, so it must fit between them. Answer with one JSON object only: {"after":number of that draw,"beat":{"t":"real",...}}` }],
+    messages: [{ role: 'user', content: `This finished episode has no "real" line yet. Her question was ${JSON.stringify(story.q)}. Its lines, numbered:\n${lines}\n\nWrite the one real line it needs, to go straight after the draw where a child would most want to see the thing in real life. The lines around it stay as they are, so it must fit between them. Only do this where a photo truly helps: if the episode is about a feeling, about someone in her family, sad, scary or medical, or if nothing in it is worth seeing for real, answer {"none":"why, in a few words"}. The picture should be something she will enjoy, so for toilet questions show a clean everyday thing or answer none.${hint && ' Note: ' + hint} Answer with one JSON object only: {"after":number of that draw,"beat":{"t":"real",...}}` }],
   });
-  const got = JSON.parse(/\{[\s\S]*\}/.exec(r.content.filter(b => b.type === 'text').map(b => b.text).join(''))[0]), at = +got.after, b = got.beat;
+  const got = JSON.parse(/\{[\s\S]*\}/.exec(r.content.filter(b => b.type === 'text').map(b => b.text).join(''))[0]), at = +got.after, b = got.beat; if (got.none) return { unsuitable: got.none };
   if (!(beats[at] && beats[at].t === 'draw') || !b || b.t !== 'real' || !b.line || !b.of || !b.show) return { bad: got };
   beats.splice(at + 1, 0, b); return { story: { ...story, beats: JSON.stringify(beats), rev: Date.now() }, beat: b, after: beats[at].line };
 }
