@@ -5,7 +5,7 @@ const COL = { nova: '#7a3de0', bolt: '#1868d6', pip: '#157f3c', guest: '#c92347'
 let names = { nova: 'Nova', bolt: 'Bolt', pip: 'Pip', guest: 'Guest' }, words = [], choiceDone, now = null, saved = [], shelfRef = null, spare = null;
 const view = v => { body.dataset.view = v; };
 
-const stage = new Stage($('stage')), voice = new Voice(), sound = new Sound();
+const stage = new Stage($('stage')), voice = new Voice(), sound = new Sound(); voice.sound = sound;
 const wake = () => { sound.wake(); voice.unlock(); };
 stage.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ui = {
@@ -145,10 +145,10 @@ function storySoFar(ep) {
   const asked = i => (ep.asked || []).filter(a => a.at === i).flatMap(a => [`(She put her hand up and asked: "${a.q}")`, ...a.s.beats.slice(0, a.i + 1).map(told)]);
   return ep.script.beats.slice(0, ep.i + 1).flatMap((b, i) => [told(b), ...asked(i)]).filter(Boolean).join('\n').slice(-5000);
 }
-function handUp() { if (!now || dir.held && body.dataset.view !== 'show') return; dir.hold(true); sound.music(0); spare = now; $('askTitle').textContent = 'What are you wondering?'; view('hand'); ears.arrive(); note(''); SITE && hears ? hear() : prompting(); }
+function handUp() { if (!now || dir.held && body.dataset.view !== 'show') return; dir.hold(true); sound.rest(true); spare = now; $('askTitle').textContent = 'What are you wondering?'; view('hand'); ears.arrive(); note(''); SITE && hears ? hear() : prompting(); }
 // Whoever says "I have a question" starts asking it at once, so the microphone opens by itself and no robot speaks first. How it works is only explained when nobody has said anything.
 function prompting() { tell([[...SAY.what, $('mic')], ...[...$('quick').children].map(b => ['nova', b.dataset.say, b])]); }
-function handDown() { unhear(); spark.off(); quietly(); view('show'); sound.music(1, stage.place); dir.hold(false); body.classList.remove('held'); spare = null; }
+function handDown() { unhear(); spark.off(); quietly(); view('show'); sound.rest(false); dir.hold(false); body.classList.remove('held'); spare = null; }
 async function aside(q, by) {
   unhear(); quietly(); q = q.trim(); if (q.length < 3) return note('Tell the robots what you are wondering about.', 'what'); if (!sampler) return; if (!spark.on) spark.from(by || $('go')); note(''); $('q').value = ''; $('q').blur(); const ep = spare || now, at = ep.i; spare = null;
   dir.stop(); if (stage.ride) stage.endRide(); stage.irisTo = 1; ui.clearChoices(); stage.hideBoard(); stage.layout(); body.classList.remove('held'); view('show'); wake(); sound.music(1, stage.place); $('hand').hidden = true;
@@ -248,7 +248,7 @@ $('form').onsubmit = e => { e.preventDefault(); if (rec) return enough(); wake()
 for (const t of ['But why?', 'What does that mean?', 'Show me again']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.say = t === 'Show me again' ? 'Show me again!' : t; b.onclick = () => aside(t, b); $('quick').append(b); }
 $('back').onclick = goHome; $('home').onclick = goHome; $('hand').onclick = handUp; $('never').onclick = handDown; $('again').onclick = () => { const b = now.script.beats; watch({ ...now, beats: b }); };
 $('skip').onclick = () => { if (dir.held) $('pause').click(); dir.skip(); };
-$('pause').onclick = () => { const h = !dir.held; dir.hold(h); body.classList.toggle('held', h); handy(); $('pause').setAttribute('aria-label', h ? 'Play' : 'Pause'); sound.music(h ? 0 : 1, stage.place); };
+$('pause').onclick = () => { const h = !dir.held; dir.hold(h); body.classList.toggle('held', h); handy(); $('pause').setAttribute('aria-label', h ? 'Play' : 'Pause'); sound.rest(h); };
 // Grown-ups is press and hold, because removing a story in there removes it everywhere. Holding Enter or Space works too.
 { const g = $('grown'); let t = null, opened = false; const off = () => { clearTimeout(t); t = null; g.classList.remove('hold'); }, on = () => { if (t) return; opened = false; g.classList.add('hold'); t = setTimeout(() => { off(); opened = true; unhear(); quietly(); note(''); if (SITE) { SITE.ask(); tellLeft(); } $('sheet').showModal(); }, 1500); };
   g.onpointerdown = on; g.onpointerup = g.onpointerleave = g.onpointercancel = off; g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); on(); } }; g.onkeyup = off; g.oncontextmenu = e => e.preventDefault(); g.onclick = () => { if (!opened && body.dataset.view === 'home') { note('Grown-ups: press and hold that button.'); setTimeout(() => { if (/press and hold/.test($('note').textContent)) note(''); }, 3000); } }; }

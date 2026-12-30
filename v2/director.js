@@ -14,7 +14,7 @@ class Director {
     if (this.held) return;
     this.prepAhead();
     this.timers = this.timers.filter(t => (t.left -= dt) > 0 ? true : (t.r(), false));
-    const j = this.speaking; this.sound.duck(!!(j && j.live && j.began));
+    const j = this.speaking; this.sound.duck(!!(j && j.live && j.began), dt);
     for (const p of this.stage.cast.values()) p.talk = 0;
     if (j && j.live && j.began) { const k = this.voice.progress(j), p = this.stage.cast.get(j.who); if (p) { p.talk = 1; p.viseme = j.shut ? 0 : Voice.mouth(j.text, k); } this.ui.progress(k); }
   }

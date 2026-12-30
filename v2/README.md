@@ -23,6 +23,8 @@ How a guest is drawn: the `guest` line of an episode carries `look`, with the la
 
 Sound: `audio/` has the title song, four looping tunes and one file with all the effects (the times are in `sound.js`).
 
+One player for everything: spoken lines play through the same Web Audio player as the music (`line()` in `sound.js`). A separate `<audio>` element per line made the iPad set up its sound again at every line, which chopped up the music; those elements are only a stand-in now. Music goes down when somebody talks and stays down until nobody has spoken for 2.4 seconds. Pausing fades the tune out and brings it back in the same place (`rest()`).
+
 Saved stories: a finished story is kept in the browser and copied to a private Vercel Blob store (`lib/store.js`; the store adds `BLOB_READ_WRITE_TOKEN` to the project by itself). Each story is `stories/ID/story.json` plus one or two packs of recordings, and `shelf.json` lists them all. Stories that a device made while offline are copied up the next time it opens the page. Removing a story removes it everywhere. Without a store the site still works and keeps stories on the device only. To try it locally, set `WB_STORE_DIR` to a folder.
 
 Covers: `covers.js` draws a story's guest, in the place it lives, as the picture on its card. The speaker on a card has Nova read the title. That line is recorded once and then kept with the story.
