@@ -14,7 +14,7 @@ export async function POST(request) {
 
   const ask = `Her question: ${JSON.stringify(q)}`;
   const content = aside
-    ? `Right now the show ${JSON.stringify(aside.title)} is playing and she put her hand up with a question. The story so far:\n${aside.story}\n\nWrite ONLY a short aside of 4 to 6 lines that answers her in this same place with the same cast: says plus exactly one draw. No meta, go, guest, real, ask, do or end. Finish on a line that leads back into the story.\n\n${ask}`
+    ? `Right now the show ${JSON.stringify(aside.title)} is playing and she put her hand up with a question. The story so far:\n${aside.story}\n\nWrite ONLY a short aside of 4 to 6 lines that answers her in this same place with the same cast: says plus exactly one draw. No meta, go, guest, real, ask, do or end. Finish on a line that leads back into the story.\n\nShe may be following up. A short question such as "But why?" or "What does that mean?" is about the very last thing that was said, and that may be your answer to an earlier question of hers. Then go one step deeper than that answer: never repeat it, and never act as if she asked for the first time.\n\n${ask}`
     : `${shape}\n\n${ask}`;
 
   const claude = new Anthropic({ maxRetries: 1 });

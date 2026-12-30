@@ -17,10 +17,12 @@ class Voice {
   }
   // Says one line outside the story, on a player of its own, so a paused story keeps its place. Resolves when it is over.
   async say(who, text) {
-    this.hush(); const me = this.saying = {}; this.prep(who, text); const c = await this.studio.get(this.key(who, text)); if (!c || this.saying !== me) return;
+    this.hush(); const me = this.saying = { who, text }; this.prep(who, text); const c = await this.studio.get(this.key(who, text)); if (!c || this.saying !== me) return;
     await new Promise(r => { me.end = r; this.aside.onended = this.aside.onerror = r; this.aside.src = c.url; this.aside.play().catch(r); });
   }
   hush() { const s = this.saying; this.saying = null; if (s && s.end) { this.aside.pause(); s.end(); } }
+  // Who is talking outside the story right now, and how far along, for moving mouths.
+  asideNow() { const s = this.saying, a = this.aside; return s && s.end && !a.paused && !a.ended && a.duration > .2 ? { who: s.who, text: s.text, k: a.currentTime / a.duration } : null; }
   key(who, text) { return (who === 'guest' ? this.guest : who) + '|' + this.clean(text); }
   // Have a line recorded ahead of time.
   prep(who, text, mood, how) { if (text) { const t = this.clean(text); this.studio.ask(who === 'guest' ? this.guest : who, t, HOW[how] || TONE[mood] || TONE.happy); } }

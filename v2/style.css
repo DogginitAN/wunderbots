@@ -22,7 +22,7 @@ button:focus-visible,input:focus-visible{outline:4px solid var(--sea);outline-of
 h1{font-size:clamp(46px,9vmin,92px);line-height:1;color:#fff;-webkit-text-stroke:14px var(--ink);paint-order:stroke fill;margin:clamp(2px,1.5vh,20px) auto 0;padding-left:110px;transform:rotate(-2deg);pointer-events:none}
 .round,#hand,#grown{background:var(--paper);box-shadow:0 5px 0 var(--ink);display:inline-flex;align-items:center;justify-content:center}
 .round{width:60px;height:60px;flex:none;padding:0}
-svg:not(#stage){width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.600;stroke-linecap:round;stroke-linejoin:round}
+svg:not(#stage):not(#ears){width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.600;stroke-linecap:round;stroke-linejoin:round}
 #hand{margin-left:auto;gap:8px;padding:0 24px 0 16px;height:60px;background:var(--sun)}
 #hand svg{fill:#fff;stroke-width:1.800}
 #grown{font:700 15px Andika,sans-serif;padding:0 18px;align-self:flex-start;position:relative;overflow:hidden;touch-action:none;-webkit-touch-callout:none}
@@ -71,7 +71,7 @@ input{flex:1;border:0;background:none;font:400 clamp(20px,3.200vmin,28px) Andika
 input::placeholder{color:#6d6380;opacity:1}
 #go{background:#147a39;color:#fff;height:68px;padding:0 32px;font-size:28px;flex:none}
 #note{font-weight:700;background:var(--ink);color:#fff;border-radius:16px;padding:8px 18px;max-width:calc(100% - 32px)}
-#note:empty{display:none}
+#note:empty{display:none}[data-view=hand] #note:empty{display:block;visibility:hidden}[data-view=hand] #note:empty::after{content:"\00a0"}
 .scroll{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.scroll::-webkit-scrollbar{display:none}
 #rack{position:relative;width:100%}
 .slide{position:absolute;top:12px;width:56px;height:56px;padding:0;display:grid;place-items:center;background:var(--paper);box-shadow:0 4px 0 var(--ink)}
@@ -97,6 +97,12 @@ input::placeholder{color:#6d6380;opacity:1}
 #never{display:none;background:var(--paper);padding:0 26px;box-shadow:0 5px 0 var(--ink)}
 [data-view=hand] #ask{inset:0;justify-content:center;background:rgb(36 26 59/.62);gap:22px;padding:20px}
 [data-view=hand] #ask h2{display:block;color:#fff;text-align:center}
+#ears{display:none}
+[data-view=hand] #ears{display:block;width:min(700px,86%);height:auto;margin:34px 0 -34px;overflow:visible;clip-path:inset(-90px 0 0);pointer-events:none}
+[data-view=hand] form{position:relative}
+[data-view=hand] #stage .puppet{opacity:0}
+#hand.more{animation:more .55s infinite alternate ease-in-out}
+@keyframes more{to{transform:scale(1.1) rotate(-2deg)}}
 [data-view=hand] #quick,[data-view=hand] #never{display:flex;align-items:center}
 [data-view=hand] #rack{display:none}
 
@@ -127,7 +133,7 @@ select{font:16px Andika,sans-serif;height:48px;border-radius:12px;border:2px sol
 #saved{list-style:none;margin:0;padding:0}
 #shut{background:var(--ink);color:#fff;padding:0 32px;margin-top:22px}
 @media(max-width:640px){h1{padding-left:0;margin-left:0;-webkit-text-stroke-width:8px;font-size:min(42px,8.4vw)}#grown{margin-left:auto;font-size:13px;padding:0 12px;white-space:nowrap;flex:none}.slide{display:none}#hand span{display:none}#hand{padding:0;width:60px}#mic{width:64px;height:64px}#go{height:58px;padding:0 16px;font-size:20px}form{gap:6px}input{padding:0 4px;font-size:19px}#choices{gap:10px;padding:84px 12px 0}#choices button{padding:14px 8px}#next{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr)}#next button{min-height:68px}#fin{max-height:74%;overflow:auto}}
-@media(max-height:560px){#ask{gap:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}form{padding:6px}#mic{width:52px;height:52px}#mic svg{width:32px;height:32px}#go{height:52px;font-size:22px}input{height:52px}
+@media(max-height:560px){[data-view=hand] #ears{display:none}#ask{gap:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}form{padding:6px}#mic{width:52px;height:52px}#mic svg{width:32px;height:32px}#go{height:52px;font-size:22px}input{height:52px}
 #shelf{gap:10px;padding-bottom:8px}.book{flex-basis:190px}.book>button:first-child{height:76px;flex-direction:row}.book span{flex:0 0 84px;font-size:42px}.book b{padding:0 48px 0 8px;font-size:13px;line-height:1.15}.book .go:not(#stage){display:none}.say{right:4px;top:16px;width:44px;height:44px;min-height:44px}.slide{display:none}.book{flex-basis:206px!important}h1{font-size:34px;-webkit-text-stroke-width:8px}#fin{gap:8px;padding-top:14px;max-height:80%;overflow:auto}}
-@media(prefers-reduced-motion:reduce){#choices button,#mic.on,#spark i,#spark.in b{animation:none}#caption{transition:none}}
+@media(prefers-reduced-motion:reduce){#choices button,#mic.on,#spark i,#spark.in b,#hand.more{animation:none}#caption{transition:none}}
 .site .inClaude{display:none}

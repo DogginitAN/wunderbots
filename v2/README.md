@@ -29,6 +29,12 @@ Covers: `covers.js` draws a story's guest, in the place it lives, as the picture
 
 Asking in the middle of a story: "I have a question" opens the microphone at once and no robot speaks first. The spoken help (`prompting()`) only plays when nobody said anything for 8 seconds, with the microphone off. When the words were unclear, Pip asks to hear them again and the microphone reopens by itself, once. From the moment the microphone is asked for until the words are known, nothing makes a sound.
 
+Asking on: her questions and the answers she heard are kept with the story while it plays (`ep.asked`) and are part of what Claude is told the next time, so "But why?" can be about an answer. The button stays up during an answer and wiggles for a moment at its end.
+
+Listening: `listeners.js` has the three robots step up to the microphone and move with her voice. On the home screen it moves the robots that are already there.
+
+Rambling: when what was heard is long or has several sentences, `lib/question.js` asks Claude for the question inside it. If that takes over 5 seconds, the last question in the transcript is used. Try it with `/api/check?for=WB_KEY&only=question&q=...`.
+
 Talking outside a story: `tell()` in `app.js` has a robot read a list of lines while the matching button lights up. It is used for the welcome, the question screen, the end screen and every message in `SAY`. Those lines are recorded in advance in `voices.mp3` (listed in `clips.js`), so they cost nothing. Change the words of one and it needs a new recording. The answer and the new questions at the end of a story are recorded with the story.
 
 A new story goes on the shelf as soon as it is fully written, also when she leaves halfway. The bar on its cover shows how far she got, and opening it carries on from the start of that scene. Grown-ups opens after a press of a second and a half.

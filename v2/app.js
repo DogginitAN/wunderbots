@@ -21,9 +21,10 @@ const ui = {
 };
 const dir = new Director(stage, voice, sound, ui); dir.hands = new Hands(stage, sound, () => dir.held);
 dir.findPhoto = SITE ? b => SITE.photo(b) : null;
+const ears = new Listeners($('ears'), { calm: stage.calm, home: () => stage.cast });
 const spark = new Spark({
   calm: stage.calm, leave: () => sound.play('pop', .5),
-  above() { const all = ['nova', 'bolt', 'pip'].map(id => stage.cast.get(id).g.getBoundingClientRect()), size = Math.min(innerWidth, innerHeight) * .06; return { x: (all[0].x + all[2].right) / 2, y: Math.max(size + 12, Math.min(...all.map(r => r.y)) - size - 14) }; },
+  above() { const all = ['nova', 'bolt', 'pip'].map(id => (body.dataset.view === 'hand' && $('ears').clientWidth ? ears.crew : stage.cast).get(id).g.getBoundingClientRect()), size = Math.min(innerWidth, innerHeight) * .06; return { x: (all[0].x + all[2].right) / 2, y: Math.max(size + 12, Math.min(...all.map(r => r.y)) - size - 14) }; },
   landed(x, y) { sound.play('ding', .5); const at = dir.hands.at({ clientX: x, clientY: y }, stage.fxG); dir.hands.sparkle(at.x, at.y, stage.fxG); if (dir.live) return; ['nova', 'bolt', 'pip'].forEach((id, i) => { const p = stage.cast.get(id); setTimeout(() => { if (!p.busy()) p.act(['jump', 'jump', 'nod'][i]); }, i * 110); }); },
 });
 
@@ -138,19 +139,28 @@ async function finish(ep) {
 function readEnd() { tell([['nova', $('answer').textContent, $('answer')], ...($('next').children.length ? [['nova', 'Now I wonder...']] : []), ...[...$('next').children].map(b => ['nova', b.lastChild.textContent, b])]); }
 
 // ---- hand up: ask in the middle of a story
-function storySoFar(ep) { return ep.script.beats.slice(0, ep.i + 1).map(b => b.t === 'guest' ? `(${b.name} the guest arrives)` : b.t === 'go' ? `(they travel to ${b.to})` : b.line ? `${b.who}: ${b.line}` : '').filter(Boolean).join('\n').slice(-5000); }
-function handUp() { if (!now || dir.held && body.dataset.view !== 'show') return; dir.hold(true); sound.music(0); spare = now; $('askTitle').textContent = 'What are you wondering?'; view('hand'); note(''); SITE && hears ? hear() : prompting(); }
+// What has been seen up to now, with her earlier questions and the answers where they came, so that "But why?" can be about an answer too. ep.asked holds { q, at, s, i }.
+function storySoFar(ep) {
+  const told = b => b.t === 'guest' ? `(${b.name} the guest arrives)` : b.t === 'go' ? `(they travel to ${b.to})` : b.line ? `${b.who}: ${b.line}` : '';
+  const asked = i => (ep.asked || []).filter(a => a.at === i).flatMap(a => [`(She put her hand up and asked: "${a.q}")`, ...a.s.beats.slice(0, a.i + 1).map(told)]);
+  return ep.script.beats.slice(0, ep.i + 1).flatMap((b, i) => [told(b), ...asked(i)]).filter(Boolean).join('\n').slice(-5000);
+}
+function handUp() { if (!now || dir.held && body.dataset.view !== 'show') return; dir.hold(true); sound.music(0); spare = now; $('askTitle').textContent = 'What are you wondering?'; view('hand'); ears.arrive(); note(''); SITE && hears ? hear() : prompting(); }
 // Whoever says "I have a question" starts asking it at once, so the microphone opens by itself and no robot speaks first. How it works is only explained when nobody has said anything.
 function prompting() { tell([[...SAY.what, $('mic')], ...[...$('quick').children].map(b => ['nova', b.dataset.say, b])]); }
 function handDown() { unhear(); spark.off(); quietly(); view('show'); sound.music(1, stage.place); dir.hold(false); body.classList.remove('held'); spare = null; }
 async function aside(q, by) {
   unhear(); quietly(); q = q.trim(); if (q.length < 3) return note('Tell the robots what you are wondering about.', 'what'); if (!sampler) return; if (!spark.on) spark.from(by || $('go')); note(''); $('q').value = ''; $('q').blur(); const ep = spare || now, at = ep.i; spare = null;
   dir.stop(); if (stage.ride) stage.endRide(); stage.irisTo = 1; ui.clearChoices(); stage.hideBoard(); stage.layout(); body.classList.remove('held'); view('show'); wake(); sound.music(1, stage.place); $('hand').hidden = true;
-  const me = dir.run, a = { t: 'say', who: 'nova', mood: 'thinking', line: 'Hands up! Somebody has a question. ' + q }; dir.ahead = new Map(); voice.prepBeat(a); const s = write(sampler, asidePrompt(q, ep.title, storySoFar(ep)), { aside: true, ask: { q, aside: { title: ep.title, story: storySoFar(ep) } } });
+  const me = dir.run, a = { t: 'say', who: 'nova', mood: 'thinking', line: ((ep.asked || []).some(a => a.at === at) ? 'Ooh, another one! ' : 'Hands up! Somebody has a question. ') + q }; dir.ahead = new Map(); voice.prepBeat(a); const so = storySoFar(ep), s = write(sampler, asidePrompt(q, ep.title, so), { aside: true, ask: { q, aside: { title: ep.title, story: so } } }), mine = { q, at, s, i: -1 }; (ep.asked = ep.asked || []).push(mine);
   await dir.ready(a, me, filler); if (dir.run !== me || now !== ep) return s.cancel();
   await dir.speak(a, () => dir.stageIt(a)); if (dir.run !== me || now !== ep) return s.cancel();
-  const how = await dir.play(s, { filler, aside: true, onBeat: () => spark.pop() }); spark.pop(); if (how === 'stopped' || now !== ep) return s.cancel();
+  const how = await dir.play(s, { filler, aside: true, onBeat: i => { spark.pop(); mine.i = i; ep.busy = false; handy(); } }); // she can ask on, right through the answer
+  const round = dir.run; spark.pop(); if (how === 'stopped' || now !== ep) return s.cancel();
   stage.hideBoard(); if (how === 'failed') { const b = { t: 'say', who: 'pip', mood: 'shy', line: 'I do not know that one yet. Let us ask again later.' }; await dir.speak(b, () => dir.stageIt(b)); if (now !== ep) return; }
+  else { // a moment to ask the next one before the story goes on
+    $('hand').classList.add('more'); await dir.wait(2.2); $('hand').classList.remove('more'); if (dir.run !== round || now !== ep) return;
+  }
   perform(ep, at);
 }
 
@@ -207,7 +217,7 @@ use('tts').then(t => { voice.setClaude(t); $('voiceNote').textContent = t ? '' :
 // ---- microphone
 // rec is there from the tap on the microphone until her words are known, and while it is, the robots keep quiet.
 // unhear() is for when she chooses something else instead: the microphone goes off and what it heard is dropped.
-function unhear() { if (!rec) return; const r = rec; rec = null; r.stop(); $('mic').classList.remove('on'); $('note').textContent = ''; for (const p of stage.cast.values()) p.mood = 'happy'; }
+function unhear() { if (!rec) return; const r = rec; rec = null; r.stop(); $('mic').classList.remove('on'); $('note').textContent = ''; ears.rest(); for (const p of stage.cast.values()) p.mood = 'happy'; }
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
 $('mic').onclick = () => { if (rec) return enough(); spark.off(); quietly(); wake(); if (SITE && hears) return hear(); const no = () => { note('Tap the box, then the microphone on the keyboard, and say your question.', 'ears'); $('q').focus(); }; if (!Rec) return no();
   let heard = '', bad = false; rec = new Rec(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false; $('mic').classList.add('on'); $('note').textContent = ''; for (const p of stage.cast.values()) p.mood = 'surprised';
@@ -217,10 +227,10 @@ $('mic').onclick = () => { if (rec) return enough(); spark.off(); quietly(); wak
 let hears = false; if (SITE) SITE.hello.then(h => { hears = !!h.voices && !!(navigator.mediaDevices && window.MediaRecorder); });
 // again: this is the second go, right after Pip asked to hear it once more.
 async function hear(again) {
-  sound.ears = true; sound.loud(false); const where = body.dataset.view, mic = $('mic'), r = rec = SITE.listen(loud => mic.style.setProperty('--v', Math.min(1, loud * 7).toFixed(2))); r.since = performance.now(); $('note').textContent = '';
-  r.open.then(() => { if (rec !== r) return; mic.classList.add('on'); $('note').textContent = 'I am listening...'; for (const p of stage.cast.values()) p.mood = 'surprised'; }); // not before it really hears, or her first word is lost
-  r.ended.then(talked => { if (rec && rec !== r) return; sound.ears = false; sound.loud(true); if (rec !== r) return; mic.classList.remove('on'); $('note').textContent = ''; if (talked) spark.from(mic); }); // she has finished talking: show that straight away, while the words are worked out
-  let words; try { words = await r.words; } catch (e) { words = undefined; } if (rec !== r) return; rec = null; $('mic').classList.remove('on'); for (const p of stage.cast.values()) p.mood = 'happy'; if (body.dataset.view !== where) return;
+  sound.ears = true; sound.loud(false); const where = body.dataset.view, mic = $('mic'), r = rec = SITE.listen(loud => { mic.style.setProperty('--v', Math.min(1, loud * 7).toFixed(2)); if (rec === r) ears.heard(loud); }); r.since = performance.now(); $('note').textContent = '';
+  r.open.then(() => { if (rec !== r) return; mic.classList.add('on'); $('note').textContent = 'I am listening...'; ears.open(); }); // not before it really hears, or her first word is lost
+  r.ended.then(talked => { if (rec && rec !== r) return; sound.ears = false; sound.loud(true); if (rec !== r) return; mic.classList.remove('on'); $('note').textContent = ''; ears.over(talked); if (talked) spark.from(mic); }); // she has finished talking: show that straight away, while the words are worked out
+  let words; try { words = await r.words; } catch (e) { words = undefined; } if (rec !== r) return; rec = null; $('mic').classList.remove('on'); for (const p of [...stage.cast.values(), ...ears.crew.values()]) p.mood = 'happy'; if (body.dataset.view !== where) return;
   if (!(words && words.length > 2)) spark.drop();
   if (words === null) { note('The microphone is off. Tap the box and type, or ask a grown-up to allow the microphone.', 'ears'); return; }
   if (words && words.length > 2) { $('q').value = words; $('note').textContent = ''; return submit(words, mic); }
@@ -265,8 +275,8 @@ let away = 0; document.addEventListener('visibilitychange', () => { if (document
 document.addEventListener('visibilitychange', () => { if (document.hidden && body.dataset.view === 'show' && !dir.held) $('pause').click(); });
 const ro = new ResizeObserver(() => { stage.fit(); settle(); edges(); }); ro.observe($('stage'));
 let last = performance.now(), idle = 3;
-const frame = t => { const dt = Math.min(.05, (t - last) / 1000); last = t; const frozen = dir.held && (body.dataset.view === 'show' || body.dataset.view === 'hand'); dir.tick(dt); spark.update(dt); if (spark.on && ['home', 'hand'].includes(body.dataset.view)) for (const p of stage.cast.values()) p.look = [clamp((spark.x / innerWidth - .5) * 2 - p.x / 300, -1, 1), -1]; if (!frozen) for (let k = 0, n = dt > .02 ? 2 : 1; k < n; k++) stage.update(dt / n);
-  if (body.dataset.view === 'home' && (idle -= dt) < 0) { idle = 3 + Math.random() * 4; const p = [...stage.cast.values()][Math.floor(Math.random() * 3)]; if (p && !p.talk) p.act(['jump', 'wave', 'wobble', 'dance', 'spin', 'nod'][Math.floor(Math.random() * 6)]); }
+const frame = t => { const dt = Math.min(.05, (t - last) / 1000); last = t; const frozen = dir.held && (body.dataset.view === 'show' || body.dataset.view === 'hand'); dir.tick(dt); ears.update(dt, voice.asideNow()); spark.update(dt); if (spark.on && ['home', 'hand'].includes(body.dataset.view)) for (const p of stage.cast.values()) p.look = [clamp((spark.x / innerWidth - .5) * 2 - p.x / 300, -1, 1), -1]; if (!frozen) for (let k = 0, n = dt > .02 ? 2 : 1; k < n; k++) stage.update(dt / n);
+  if (body.dataset.view === 'home' && !rec && (idle -= dt) < 0) { idle = 3 + Math.random() * 4; const p = [...stage.cast.values()][Math.floor(Math.random() * 3)]; if (p && !p.talk) p.act(['jump', 'wave', 'wobble', 'dance', 'spin', 'nod'][Math.floor(Math.random() * 6)]); }
   requestAnimationFrame(frame); };
 clubhouse(true); stage.layout(true); drawShelf(); requestAnimationFrame(frame);
 window.wb = { spark, stage, dir, voice, sound, ask, watch }; // for poking at from the console

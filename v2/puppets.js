@@ -200,6 +200,7 @@ class Puppet {
       const b = Math.sin(t * 7.3 + this.seed) * this.talk; lift += Math.max(0, b) * 7; squash += b * .022;
       rh = [rh[0] + Math.sin(t * 4.1) * 13, rh[1] - 14 + Math.sin(t * 5.3) * 15]; lh = [lh[0] + Math.sin(t * 3.7) * 9, lh[1] + Math.cos(t * 4.7) * 12];
     }
+    if (this.hear) { const e = this.hear, side = this.look[0] || 0; rot += side * 8 * e + Math.sin(t * 6 + this.seed) * 2 * e; squash += e * .1; grow += e * .06; lh = [lh[0], lh[1] - 26 * e]; rh = [rh[0], rh[1] - 26 * e]; } // all ears
     if (this.carry) { rot = this.lean + Math.sin(t * 9) * 5; squash = .1; lh = [-52, -52 + Math.sin(t * 17) * 14]; rh = [52, -52 - Math.sin(t * 17) * 14]; step = Math.sin(t * 19); stepping = true; }
     if (this.dangle) { lift = 0; squash = .05; rot = Math.sin(t * 5.1 + this.seed) * 6; lh = [-16, -84 + Math.sin(t * 9) * 6]; rh = [16, -84 - Math.sin(t * 9) * 6]; step = Math.sin(t * 13); stepping = true; } // holding on for dear life
     const a = this.action;

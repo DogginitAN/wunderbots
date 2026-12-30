@@ -5,10 +5,13 @@ import * as shelfApi from './shelf.js';
 import { files, changeShelf, cardOf } from '../lib/store.js';
 import { realPhoto, addReal } from '../lib/real.js';
 import { refuse } from '../lib/gate.js';
+import { questionIn } from '../lib/question.js';
 import { readFileSync } from 'node:fs';
 
 // A health check for grown-ups: /api/check?for=KEY&q=... makes one real story, records one line and listens back to it.
 // Add &only=voice to leave the story out, and &voice=granny to try another voice. It spends a little credit each time. The other endpoints check the key.
+// Add &only=question&q=... to see which question is found in a long ramble; separate several with | to try them at once.
+// Add &only=aside&q=...&story=... to have one mid-story question answered.
 // Add &only=shelf to save a made-up story online, read it back and remove it again. That one is free.
 // A story still being written after 48 seconds is cut there, so the answer arrives before callers give up. &secs=20 cuts it sooner.
 // &only=photo&of=Luffa&show=a+loofah+sponge finds one real photo. &only=addphoto&id=S1,S2 gives saved stories a real-life moment (a copy of each as it was is kept); &hint=... steers it. &only=dropphoto&id=S takes it out again.
@@ -26,6 +29,11 @@ export async function GET(request) {
   const at = new URL(request.url), key = at.searchParams.get('for') || '', q = at.searchParams.get('q') || 'Why do cats purr?', t0 = Date.now(), most = Math.min(48, +at.searchParams.get('secs') || 48) * 1000;
   const post = (path, body, type = 'application/json') => new Request(new URL('/api/' + path, at), { method: 'POST', headers: { 'content-type': type, 'x-wb-key': key }, body });
   if (at.searchParams.get('only') === 'shelf') return Response.json(await tryShelf(at, key), { headers: { 'cache-control': 'no-store' } });
+  if (at.searchParams.get('only') === 'question') {
+    const stop = refuse(new Request(at, { headers: { 'x-wb-key': key } }), 'ANTHROPIC_API_KEY'); if (stop) return stop;
+    return Response.json(await Promise.all(q.split('|').slice(0, 8).map(async said => { const t = Date.now(); return { said, found: await questionIn(said), took: Date.now() - t }; })), { headers: { 'cache-control': 'no-store' } });
+  }
+  if (at.searchParams.get('only') === 'aside') { const r = await story(post('story', JSON.stringify({ q, aside: { title: at.searchParams.get('title') || 'A story', story: at.searchParams.get('story') || '' } }))); return new Response(await r.text(), { status: r.status, headers: { 'cache-control': 'no-store' } }); }
   if (/photo$/.test(at.searchParams.get('only'))) {
     const stop = refuse(new Request(at, { headers: { 'x-wb-key': key } }), 'ANTHROPIC_API_KEY'); if (stop) return stop;
     if (at.searchParams.get('only') !== 'photo') { // addphoto and dropphoto: up to 6 saved stories at once, two at a time so Wikimedia is not rushed

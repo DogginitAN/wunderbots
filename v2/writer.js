@@ -70,7 +70,7 @@ const SHAPE = `SHAPE: 25 to 31 lines, about four minutes. meta. Then 4 to 5 says
 
 She is watching the screen right now, waiting for your first line. So do not plan, outline or sketch anything first: write the meta line at once, then invent each line, the guest and every picture only when you reach it.`;
 const prompt = q => `${RULES}\n\n${SHAPE}\n\nHer question: ${JSON.stringify(q)}`;
-const asidePrompt = (q, title, story) => `${RULES}\n\nRight now the show "${title}" is playing and she put her hand up with a question. The story so far:\n${story}\n\nWrite ONLY a short aside of 4 to 6 lines that answers her in this same place with the same cast: says plus exactly one draw. No meta, go, guest, real, ask, do or end. Finish on a line that leads back into the story.\n\nHer question: ${JSON.stringify(q)}`;
+const asidePrompt = (q, title, story) => `${RULES}\n\nRight now the show "${title}" is playing and she put her hand up with a question. The story so far:\n${story}\n\nWrite ONLY a short aside of 4 to 6 lines that answers her in this same place with the same cast: says plus exactly one draw. No meta, go, guest, real, ask, do or end. Finish on a line that leads back into the story.\n\nShe may be following up. A short question such as "But why?" or "What does that mean?" is about the very last thing that was said, and that may be your answer to an earlier question of hers. Then go one step deeper than that answer: never repeat it, and never act as if she asked for the first time.\n\nHer question: ${JSON.stringify(q)}`;
 
 const str = (v, n = 220) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '';
 const pick = (v, list, d) => list.includes(v) ? v : d;
