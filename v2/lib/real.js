@@ -13,25 +13,29 @@ async function ask(base, params) {
   for (let go = 0; ; go++) {
     const r = await fetch(`${base}/w/api.php?` + new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params }), { headers: AGENT, signal: AbortSignal.timeout(8000) });
     if ((r.status === 429 || r.status >= 500) && go < 2) { await new Promise(f => setTimeout(f, 600 * (go + 1))); continue; }
-    if (!r.ok) throw new Error('wikimedia ' + r.status); const said = await r.json(); if (said.error) throw new Error('wikimedia ' + said.error.code + ' ' + said.error.info); return (said.query || {}).pages || [];
+    if (!r.ok) throw new Error('wikimedia ' + r.status); const said = await r.json(); if (said.error && /busy|maxlag|ratelimited/.test(said.error.code) && go < 1) { await new Promise(f => setTimeout(f, 1000)); continue; }
+    if (said.error) throw new Error('wikimedia ' + said.error.code + ' ' + said.error.info); return (said.query || {}).pages || [];
   }
 }
 const INFO = { prop: 'imageinfo', iiprop: 'url|mime|size|extmetadata', iiextmetadatafilter: 'Artist|LicenseShortName', iiurlwidth: '500' };
-const search = (words, n) => ask(COMMONS, { generator: 'search', gsrnamespace: '6', gsrsearch: words + ' filetype:bitmap', gsrlimit: String(n), ...INFO }).then(p => p.sort((a, b) => a.index - b.index)).catch(e => { console.error('photo search', e.message); return []; });
+const search = (words, n) => ask(COMMONS, { generator: 'search', gsrnamespace: '6', gsrsearch: words + ' filetype:bitmap', gsrlimit: String(n), ...INFO }).then(p => p.sort((a, b) => a.index - b.index)).catch(e => { console.error('photo search', e.message); return null; }); // null: it could not look
 // The article's own picture is usually the best one, then what a search finds.
 async function lead(of) {
   const [page] = await ask(WIKI, { titles: of, redirects: '1', prop: 'pageimages', piprop: 'name', pilicense: 'free' }).catch(() => []);
   return page && page.pageimage ? ask(COMMONS, { titles: 'File:' + page.pageimage, ...INFO }).catch(() => []) : [];
 }
-// One search at a time, as Wikimedia asks of programs.
+// Search is often too busy for programs, so the pictures in the article and in the topic's own folder on Commons count too.
+const inside = of => ask(WIKI, { generator: 'images', titles: of, redirects: '1', gimlimit: '40', ...INFO }).catch(() => []);
+const folder = of => ask(COMMONS, { generator: 'categorymembers', gcmtitle: 'Category:' + of, gcmtype: 'file', gcmlimit: '40', ...INFO }).catch(() => []);
+// One request at a time, as Wikimedia asks of programs.
 export async function candidates({ of, show }) {
-  const a = await lead(of), b = await search(show, 8), c = await search(of, 12), seen = new Set(), out = [];
-  const mixed = [...a, ...Array.from({ length: 12 }, (_, i) => [b[i], c[i]]).flat()];
+  const a = await lead(of), b = await search(show, 8), c = b && await search(of, 12), d = await inside(of), e = await folder(of), seen = new Set(), out = [];
+  const mixed = [...a, ...Array.from({ length: 40 }, (_, i) => [b && b[i], d[i], c && c[i], e[i]]).flat()];
   for (const p of mixed) {
     const i = p && p.imageinfo && p.imageinfo[0], shape = i && i.width / i.height; if (!i || !i.thumburl || seen.has(p.title) || i.mime !== 'image/jpeg' || i.width < 800 || shape < .6 || shape > 2.4) continue;
     seen.add(p.title); const m = i.extmetadata || {}; out.push({ title: p.title, thumb: i.thumburl, by: plain(m.Artist && m.Artist.value).slice(0, 60), licence: plain(m.LicenseShortName && m.LicenseShortName.value).slice(0, 30) });
   }
-  console.log('photo search', JSON.stringify({ of, show }), a.length, b.length, c.length, out.length); return out.slice(0, 8);
+  console.log('photo search', JSON.stringify({ of, show }), a.length, b ? b.length : 'busy', c ? c.length : 'busy', d.length, e.length, out.length); return Object.assign(out.slice(0, 12), { busy: !b || !c });
 }
 const bytes = async url => { const r = await fetch(url, { headers: AGENT, signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('photo ' + r.status); return Buffer.from(await r.arrayBuffer()); };
 
@@ -49,7 +53,7 @@ async function choose({ of, show }, list) {
 export async function realPhoto(want, note = () => {}) {
   const path = `photos/${createHash('sha256').update(want.of + '|' + want.show).digest('hex').slice(0, 32)}.json`;
   if (ready()) { const f = await files.read(path).catch(() => null); if (f) { note({ kept: true }); return JSON.parse(await new Response(f.body).text()); } }
-  const list = (await Promise.all((await candidates(want)).map(async c => ({ ...c, data: await bytes(c.thumb).catch(() => null) })))).filter(c => c.data && c.data.length < 1.5e6);
+  const all = await candidates(want), list = (await Promise.all(all.map(async c => ({ ...c, data: await bytes(c.thumb).catch(() => null) })))).filter(c => c.data && c.data.length < 1.5e6);
   if (!list.length) { note({ found: [] }); return { none: true }; } // perhaps Wikimedia is busy, so nothing is remembered and the next time tries again
   const n = await choose(want, list), pick = list[n - 1]; note({ found: list.map(c => c.title), picked: n });
   let out = { none: true };
@@ -57,7 +61,7 @@ export async function realPhoto(want, note = () => {}) {
     const [p] = await ask(COMMONS, { titles: pick.title, ...INFO, iiurlwidth: '1280' }).catch(() => []), big = p && p.imageinfo && await bytes(p.imageinfo[0].thumburl).catch(() => null), data = big && big.length < 1.5e6 ? big : pick.data;
     out = { photo: data.toString('base64'), by: pick.by, licence: pick.licence, title: pick.title };
   }
-  if (ready()) await files.write(path, JSON.stringify(out), 'application/json').catch(e => console.error('photo not kept', e.message));
+  if (ready() && (pick || !all.busy)) await files.write(path, JSON.stringify(out), 'application/json').catch(e => console.error('photo not kept', e.message));
   return out;
 }
 
