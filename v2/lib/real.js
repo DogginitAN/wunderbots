@@ -45,11 +45,14 @@ export async function realPhoto(want, note = () => {}, model) { // naming a mode
   }
   console.error('picture turned down', JSON.stringify(want), bad); return { none: true };
 }
-// A picture made elsewhere, for a story that is already saved.
-export async function bring(want, url, note = () => {}) {
-  const at = new URL(url); if (at.protocol !== 'https:' || !(at.hostname === 'elevenlabsusercontent.com' || (at.hostname === 'raw.githubusercontent.com' && at.pathname.startsWith('/DogginitAN/wunderbots/')))) throw new Error('not from there');
-  const r = await fetch(at, { redirect: 'error', signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('fetch ' + r.status);
-  const data = await small(Buffer.from(await r.arrayBuffer())), bad = await wrong(want, data); note({ check: bad || 'ok', bytes: data.length }); if (bad) return false;
+// A picture made elsewhere, for a story that is already saved. It is sent to the store first, where only the family's key can reach it, and waits there.
+const waiting = name => { if (!/^[a-z0-9-]{1,40}$/.test(name || '')) throw new Error('bad name'); return `incoming/${name}.jpg`; };
+export async function hold(name, data) { const jpeg = await small(data); await files.write(waiting(name), jpeg, 'image/jpeg'); return jpeg.length; }
+export async function held(name) { const f = await files.read(waiting(name)); return f && Buffer.from(await new Response(f.body).arrayBuffer()); }
+export const letGo = name => files.remove([waiting(name)]);
+export async function bring(want, name, note = () => {}) {
+  const data = await held(name); if (!data) { note({ check: 'no such picture' }); return false; }
+  const bad = await wrong(want, data); note({ check: bad || 'ok', bytes: data.length }); if (bad) return false;
   await keep(want, data); return true;
 }
 

@@ -3,7 +3,7 @@ import { POST as speak } from './speak.js';
 import { POST as hear } from './hear.js';
 import * as shelfApi from './shelf.js';
 import { files, changeShelf, cardOf } from '../lib/store.js';
-import { realPhoto, planReal, bring } from '../lib/real.js';
+import { realPhoto, planReal, bring, hold, held, letGo } from '../lib/real.js';
 import { refuse, no } from '../lib/gate.js';
 import { questionIn } from '../lib/question.js';
 import { readFileSync } from 'node:fs';
@@ -15,21 +15,27 @@ import { readFileSync } from 'node:fs';
 // Add &only=shelf to save a made-up story online, read it back and remove it again. That one is free.
 // A story still being written after 48 seconds is cut there, so the answer arrives before callers give up. &secs=20 cuts it sooner.
 // &only=photo&of=...&show=... makes one realistic picture (&see=1 shows it, &with=9b tries the bigger model). &only=planphoto&id=S1,S2 plans one for saved stories and changes nothing; &hint=... steers it.
-// &only=setphoto&id=S&plan={after,beat}&url=... puts it in (the story as it first was is kept). &only=dropphoto&id=S takes it out again.
+// &only=setphoto&id=S&plan={after,beat}&name=N puts the waiting picture N in (the story as it first was is kept). &only=dropphoto&id=S takes it out again.
+// A picture made elsewhere is sent with PUT ?only=holdphoto&name=N, the key in the x-wb-key header and the picture as the body. &only=heldphoto&name=N shows it.
 const saved = async id => { const f = await files.read(`stories/${id}/story.json`); return f && await new Response(f.body).text(); };
 const resave = async (id, story) => { await files.write(`stories/${id}/story.json`, JSON.stringify(story), 'application/json'); await changeShelf(x => ({ ...x, stories: x.stories.map(s => s.id === id ? cardOf(id, story) : s) })); };
 const rules = () => JSON.parse(readFileSync(new URL('../lib/rules.json', import.meta.url), 'utf8')).rules;
 const planPhoto = async (id, hint) => { const was = await saved(id); return was ? { title: JSON.parse(was).title, now: JSON.parse(JSON.parse(was).beats).filter(b => b.t === 'real'), ...await planReal(JSON.parse(was), rules(), hint) } : { missing: true }; };
 // plan: { after, beat }, as planPhoto gave it. The new picture takes the place of any the story had.
-async function setPhoto(id, plan, url) {
+async function setPhoto(id, plan, name) {
   const was = await saved(id); if (!was) return { missing: true }; const s = JSON.parse(was), beats = JSON.parse(s.beats).filter(b => b.t !== 'real'), b = plan.beat, seen = {};
   if (!(beats[plan.after] && beats[plan.after].t === 'draw') || !b || b.t !== 'real' || !b.line || !b.of || !b.show) return { bad: true };
-  if (!await bring({ of: b.of, show: b.show }, url, n => Object.assign(seen, n))) return seen;
+  if (!await bring({ of: b.of, show: b.show }, name, n => Object.assign(seen, n))) return seen;
   if (!await files.read(`stories/${id}/before-photo.json`).catch(() => null)) await files.write(`stories/${id}/before-photo.json`, was, 'application/json');
-  beats.splice(plan.after + 1, 0, b); await resave(id, { ...s, beats: JSON.stringify(beats), rev: Date.now() }); return { set: true, title: s.title, ...seen };
+  beats.splice(plan.after + 1, 0, b); await resave(id, { ...s, beats: JSON.stringify(beats), rev: Date.now() }); await letGo(name); return { set: true, title: s.title, ...seen };
 }
 async function dropPhoto(id) { const was = await saved(id); if (!was) return { missing: true }; const s = JSON.parse(was); await resave(id, { ...s, beats: JSON.stringify(JSON.parse(s.beats).filter(b => b.t !== 'real')), rev: Date.now() }); return { dropped: true }; }
 
+export async function PUT(request) {
+  const stop = refuse(request); if (stop) return stop; const at = new URL(request.url); if (at.searchParams.get('only') !== 'holdphoto') return no('unknown', 400);
+  const data = Buffer.from(await request.arrayBuffer()); if (!data.length || data.length > 4e6) return no('bad_photo', 400);
+  try { return Response.json({ held: at.searchParams.get('name'), bytes: await hold(at.searchParams.get('name'), data) }, { headers: { 'cache-control': 'no-store' } }); } catch (e) { return no('bad_photo', 400); }
+}
 export async function GET(request) {
   const at = new URL(request.url), key = at.searchParams.get('for') || '', q = at.searchParams.get('q') || 'Why do cats purr?', t0 = Date.now(), most = Math.min(48, +at.searchParams.get('secs') || 48) * 1000;
   const post = (path, body, type = 'application/json') => new Request(new URL('/api/' + path, at), { method: 'POST', headers: { 'content-type': type, 'x-wb-key': key }, body });
@@ -42,8 +48,9 @@ export async function GET(request) {
   if (/photo$/.test(at.searchParams.get('only'))) {
     const stop = refuse(new Request(at, { headers: { 'x-wb-key': key } }), 'ANTHROPIC_API_KEY'); if (stop) return stop;
     const job = at.searchParams.get('only'), id = at.searchParams.get('id') || '', out = [];
+    if (job === 'heldphoto') { const d = await held(at.searchParams.get('name')); return new Response(JSON.stringify(d ? { photo: d.toString('base64') } : { missing: true }).padEnd(120000), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
     if (job !== 'photo') { // planphoto and dropphoto: up to 6 saved stories at once. setphoto: one, with the plan and where the picture is
-      const ids = id.split(',').filter(x => /^s\d{10,16}$/.test(x)).slice(0, 6), does = { planphoto: x => planPhoto(x, at.searchParams.get('hint') || ''), dropphoto: dropPhoto, setphoto: x => setPhoto(x, JSON.parse(at.searchParams.get('plan')), at.searchParams.get('url')) }[job]; if (!does) return no('unknown', 400);
+      const ids = id.split(',').filter(x => /^s\d{10,16}$/.test(x)).slice(0, 6), does = { planphoto: x => planPhoto(x, at.searchParams.get('hint') || ''), dropphoto: dropPhoto, setphoto: x => setPhoto(x, JSON.parse(at.searchParams.get('plan')), at.searchParams.get('name')) }[job]; if (!does) return no('unknown', 400);
       await Promise.all(ids.map(x => does(x).then(r => out.push({ id: x, ...r }), e => out.push({ id: x, error: e.message })))); return Response.json(out, { headers: { 'cache-control': 'no-store' } });
     }
     const want = { of: at.searchParams.get('of'), show: at.searchParams.get('show') };
