@@ -13,7 +13,7 @@ On the website, `site.js` stands in for what Claude's page provides, and `api/` 
 | `api/shelf` | Keeps finished stories online, so every device with the link has them |
 | `api/check` | Makes one real story and one recording to prove the keys work: `/api/check?for=WB_KEY` (add `&q=` a question, `&secs=20` to stop sooner, or `&only=voice&voice=nova` to test one voice, or `&only=shelf` to test the online shelf for free) |
 
-Settings (environment variables on the host, never in this repo): `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, and `WB_KEY`, the private part of the link (`/?for=WB_KEY`). Optional: `WB_STORIES_A_DAY` (15), `WB_ASIDES_A_DAY` (40), `WB_TIMEZONE` (UTC), `WB_MODEL`, `WB_EFFORT`.
+Settings (environment variables on the host, never in this repo): `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, and `WB_KEY`, the private part of the link (`/?for=WB_KEY`). For the real-life pictures in new stories: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` (a token that may only use Workers AI); without them stories simply have no such picture. Optional: `WB_STORIES_A_DAY` (15), `WB_ASIDES_A_DAY` (40), `WB_TIMEZONE` (UTC), `WB_MODEL`, `WB_EFFORT`, `WB_PICTURE_MODEL`.
 
 The daily count lives in a signed cookie, so it guards against an enthusiastic child rather than someone who has the link. Keep the link private, and set limits on the keys themselves.
 

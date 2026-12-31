@@ -6,7 +6,9 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { files, ready } from './store.js';
 
-const GATE = process.env.WB_GATEWAY_URL || 'https://ai-gateway.vercel.sh', MODEL = process.env.WB_PICTURE_MODEL || 'openai/gpt-image-2.6-sunburst';
+// Pictures come from Cloudflare Workers AI. Its free plan covers about 95 a day this size, and past that it refuses instead of charging.
+const CLOUD = process.env.WB_CLOUDFLARE_URL || 'https://api.cloudflare.com', MODEL = process.env.WB_PICTURE_MODEL || '@cf/black-forest-labs/flux-2-klein-4b', TRIES = 3;
+export const canMake = () => !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_AI_TOKEN);
 const STYLE = 'Realistic documentary photograph, like a still from a television show about how things really work. Real materials, natural colours, bright soft light, landscape framing, the subject large and sharp and clear at a glance to a 5-year-old, calm and friendly. True to life: correct shapes, colours and numbers of parts. No text, labels, arrows, logos, borders, cartoon or drawing. No recognisable faces of people; hands are fine.';
 export const promptOf = show => `${STYLE}\n\nThe picture: ${show}`;
 const pathOf = want => `photos/${createHash('sha256').update(want.of + '|' + want.show).digest('hex').slice(0, 32)}.json`;
@@ -14,11 +16,11 @@ const small = data => sharp(data).rotate().resize({ width: 1280, height: 1280, f
 const claude = o => new Anthropic({ maxRetries: 1 }).beta.messages.create({ model: process.env.WB_MODEL || 'claude-opus-5-6', max_tokens: 3000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'low' }, ...o });
 const wordsOf = r => r.content.filter(b => b.type === 'text').map(b => b.text).join('');
 
-// pass: the token Vercel gives each request to its own functions, so no extra key is needed.
-async function make(show, pass) {
-  const r = await fetch(GATE + '/v1/images/generations', { method: 'POST', signal: AbortSignal.timeout(100000), headers: { authorization: 'Bearer ' + (process.env.AI_GATEWAY_API_KEY || pass), 'content-type': 'application/json' }, body: JSON.stringify({ model: MODEL, prompt: promptOf(show), n: 1, size: '1536x1024', quality: 'medium' }) });
+async function make(show) {
+  const form = new FormData(); for (const [k, v] of Object.entries({ prompt: promptOf(show), width: 1024, height: 768, seed: Math.floor(Math.random() * 1e9) })) form.append(k, String(v)); // the shape of an iPad screen
+  const r = await fetch(`${CLOUD}/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/${MODEL}`, { method: 'POST', signal: AbortSignal.timeout(45000), headers: { authorization: 'Bearer ' + process.env.CLOUDFLARE_AI_TOKEN }, body: form });
   if (!r.ok) { const e = new Error(`picture ${r.status} ${(await r.text()).slice(0, 300)}`); e.status = r.status; throw e; }
-  return small(Buffer.from((await r.json()).data[0].b64_json, 'base64'));
+  const said = await r.json(), art = (said.result || said).image; if (!art) throw new Error('no picture in the answer'); return small(Buffer.from(art, 'base64'));
 }
 
 // Made pictures can be wrong or odd. Answers '' when it is fine, or what is wrong with it.
@@ -31,19 +33,19 @@ async function wrong({ of, show }, data) {
 }
 
 const keep = (want, data) => ready() ? files.write(pathOf(want), JSON.stringify({ photo: data.toString('base64'), made: true }), 'application/json') : null;
-export async function realPhoto(want, note = () => {}, pass = '') {
+export async function realPhoto(want, note = () => {}) {
   if (ready()) { const f = await files.read(pathOf(want)).catch(() => null); if (f) { note({ kept: true }); return JSON.parse(await new Response(f.body).text()); } }
-  if (!process.env.AI_GATEWAY_API_KEY && !pass) return { none: true };
+  if (!canMake()) return { none: true };
   let bad = '';
-  for (let go = 0; go < 2; go++) {
-    const data = await make(bad ? `${want.show}. Take special care, because the last try was turned down: ${bad}` : want.show, pass); bad = await wrong(want, data); note({ ['try' + (go + 1)]: bad || 'ok' });
+  for (let go = 0; go < TRIES; go++) {
+    const data = await make(bad ? `${want.show}. Take special care, because the last try was turned down: ${bad}` : want.show); bad = await wrong(want, data); note({ ['try' + (go + 1)]: bad || 'ok' });
     if (!bad) { await Promise.resolve(keep(want, data)).catch(e => console.error('picture not kept', e.message)); return { photo: data.toString('base64'), made: true }; }
   }
   console.error('picture turned down', JSON.stringify(want), bad); return { none: true };
 }
 // A picture made elsewhere, for a story that is already saved.
 export async function bring(want, url, note = () => {}) {
-  const at = new URL(url); if (at.protocol !== 'https:' || at.hostname !== 'elevenlabsusercontent.com') throw new Error('not from there');
+  const at = new URL(url); if (at.protocol !== 'https:' || !(at.hostname === 'elevenlabsusercontent.com' || (at.hostname === 'raw.githubusercontent.com' && at.pathname.startsWith('/DogginitAN/wunderbots/')))) throw new Error('not from there');
   const r = await fetch(at, { redirect: 'error', signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('fetch ' + r.status);
   const data = await small(Buffer.from(await r.arrayBuffer())), bad = await wrong(want, data); note({ check: bad || 'ok', bytes: data.length }); if (bad) return false;
   await keep(want, data); return true;

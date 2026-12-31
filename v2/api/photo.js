@@ -6,6 +6,6 @@ export async function POST(request) {
   const stop = refuse(request, 'ANTHROPIC_API_KEY'); if (stop) return stop;
   const b = await bodyOf(request), word = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : ''), want = { of: word(b && b.of, 160), show: word(b && b.show, 700) };
   if (!want.of || !want.show) return no('bad_photo', 400);
-  try { return Response.json(await realPhoto(want, undefined, request.headers.get('x-vercel-oidc-token') || ''), { headers: { 'cache-control': 'no-store' } }); }
+  try { return Response.json(await realPhoto(want), { headers: { 'cache-control': 'no-store' } }); }
   catch (e) { console.error('photo failed', e.status || '', e.message); return no('failed', 502); }
 }
