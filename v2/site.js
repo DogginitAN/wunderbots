@@ -66,14 +66,14 @@ const SITE = window.claude || !/^https?:$/.test(location.protocol) ? null : (() 
     for (const c in s.bits) out.set(c, new Blob([Uint8Array.from(atob(s.bits[c]), x => x.charCodeAt(0))], { type: 'audio/mpeg' }));
     return out;
   }
-  // A real photograph for a story, ready to show: { url, blur, w, h, credit }, or null. Kept on this device once fetched.
+  // A realistic picture for a story, ready to show: { url, blur, w, h, credit }, or null. Kept on this device once fetched.
   async function photo({ of, show }) {
     const name = 'photo1-' + of + '|' + show, old = await kept(name); let p;
     if (old) p = JSON.parse(await old.text()); else { p = await (await post('photo', { of, show })).json(); if (p.photo) keep(name, new Blob([JSON.stringify(p)])); }
     if (!p.photo) return null; const url = 'data:image/jpeg;base64,' + p.photo, img = new Image(); img.src = url; await img.decode();
     let c = img, size = [img.naturalWidth, img.naturalHeight]; // shrunk to almost nothing, then doubled step by step: a soft blur that costs an iPad nothing
     for (const w of [16, 32, 64, 128, 256]) { const n = document.createElement('canvas'); n.width = w; n.height = Math.max(6, Math.round(w * size[1] / size[0])); const x = n.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, n.width, n.height); c = n; }
-    return { url, blur: c.toDataURL('image/jpeg', .8), w: img.naturalWidth, h: img.naturalHeight, credit: 'Photo: ' + [p.by || 'Wikimedia Commons', p.licence].filter(Boolean).join(', ') };
+    return { url, blur: c.toDataURL('image/jpeg', .8), w: img.naturalWidth, h: img.naturalHeight, credit: p.made ? 'Picture made with AI' : 'Photo: ' + [p.by || 'Wikimedia Commons', p.licence].filter(Boolean).join(', ') };
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 

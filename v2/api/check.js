@@ -3,8 +3,8 @@ import { POST as speak } from './speak.js';
 import { POST as hear } from './hear.js';
 import * as shelfApi from './shelf.js';
 import { files, changeShelf, cardOf } from '../lib/store.js';
-import { realPhoto, addReal } from '../lib/real.js';
-import { refuse } from '../lib/gate.js';
+import { realPhoto, planReal, bring } from '../lib/real.js';
+import { refuse, no } from '../lib/gate.js';
 import { questionIn } from '../lib/question.js';
 import { readFileSync } from 'node:fs';
 
@@ -14,14 +14,19 @@ import { readFileSync } from 'node:fs';
 // Add &only=aside&q=...&story=... to have one mid-story question answered.
 // Add &only=shelf to save a made-up story online, read it back and remove it again. That one is free.
 // A story still being written after 48 seconds is cut there, so the answer arrives before callers give up. &secs=20 cuts it sooner.
-// &only=photo&of=Luffa&show=a+loofah+sponge finds one real photo. &only=addphoto&id=S1,S2 gives saved stories a real-life moment (a copy of each as it was is kept); &hint=... steers it. &only=dropphoto&id=S takes it out again.
+// &only=photo&of=...&show=... makes one realistic picture (&see=1 shows it). &only=planphoto&id=S1,S2 plans one for saved stories and changes nothing; &hint=... steers it.
+// &only=setphoto&id=S&plan={after,beat}&url=... puts it in (the story as it first was is kept). &only=dropphoto&id=S takes it out again.
 const saved = async id => { const f = await files.read(`stories/${id}/story.json`); return f && await new Response(f.body).text(); };
 const resave = async (id, story) => { await files.write(`stories/${id}/story.json`, JSON.stringify(story), 'application/json'); await changeShelf(x => ({ ...x, stories: x.stories.map(s => s.id === id ? cardOf(id, story) : s) })); };
-async function addPhoto(id, hint) {
-  const was = await saved(id); if (!was) return { missing: true };
-  const { rules } = JSON.parse(readFileSync(new URL('../lib/rules.json', import.meta.url), 'utf8')), r = await addReal(id, JSON.parse(was), rules, hint); if (!r.story) return r;
-  const seen = {}, p = await realPhoto({ of: r.beat.of, show: r.beat.show }, n => Object.assign(seen, n)), told = { title: JSON.parse(was).title, after: r.after, beat: r.beat, found: seen.found && seen.found.length }; if (p.none) return { ...told, none: true };
-  await files.write(`stories/${id}/before-photo.json`, was, 'application/json'); await resave(id, r.story); return { ...told, photo: p.title, small: seen.small || p.photo };
+const rules = () => JSON.parse(readFileSync(new URL('../lib/rules.json', import.meta.url), 'utf8')).rules;
+const planPhoto = async (id, hint) => { const was = await saved(id); return was ? { title: JSON.parse(was).title, now: JSON.parse(JSON.parse(was).beats).filter(b => b.t === 'real'), ...await planReal(JSON.parse(was), rules(), hint) } : { missing: true }; };
+// plan: { after, beat }, as planPhoto gave it. The new picture takes the place of any the story had.
+async function setPhoto(id, plan, url) {
+  const was = await saved(id); if (!was) return { missing: true }; const s = JSON.parse(was), beats = JSON.parse(s.beats).filter(b => b.t !== 'real'), b = plan.beat, seen = {};
+  if (!(beats[plan.after] && beats[plan.after].t === 'draw') || !b || b.t !== 'real' || !b.line || !b.of || !b.show) return { bad: true };
+  if (!await bring({ of: b.of, show: b.show }, url, n => Object.assign(seen, n))) return seen;
+  if (!await files.read(`stories/${id}/before-photo.json`).catch(() => null)) await files.write(`stories/${id}/before-photo.json`, was, 'application/json');
+  beats.splice(plan.after + 1, 0, b); await resave(id, { ...s, beats: JSON.stringify(beats), rev: Date.now() }); return { set: true, title: s.title, ...seen };
 }
 async function dropPhoto(id) { const was = await saved(id); if (!was) return { missing: true }; const s = JSON.parse(was); await resave(id, { ...s, beats: JSON.stringify(JSON.parse(s.beats).filter(b => b.t !== 'real')), rev: Date.now() }); return { dropped: true }; }
 
@@ -36,13 +41,13 @@ export async function GET(request) {
   if (at.searchParams.get('only') === 'aside') { const r = await story(post('story', JSON.stringify({ q, aside: { title: at.searchParams.get('title') || 'A story', story: at.searchParams.get('story') || '' } }))); return new Response(await r.text(), { status: r.status, headers: { 'cache-control': 'no-store' } }); }
   if (/photo$/.test(at.searchParams.get('only'))) {
     const stop = refuse(new Request(at, { headers: { 'x-wb-key': key } }), 'ANTHROPIC_API_KEY'); if (stop) return stop;
-    if (at.searchParams.get('only') !== 'photo') { // addphoto and dropphoto: up to 6 saved stories at once, two at a time so Wikimedia is not rushed
-      const ids = (at.searchParams.get('id') || '').split(',').filter(id => /^s\d{10,16}$/.test(id)).slice(0, 6), drop = at.searchParams.get('only') === 'dropphoto', out = [];
-      const one = id => (drop ? dropPhoto(id) : addPhoto(id, at.searchParams.get('hint') || '')).then(r => out.push({ id, ...r }), e => out.push({ id, error: e.message }));
-      await Promise.all([0, 1].map(async k => { for (let i = k; i < ids.length; i += 2) await one(ids[i]); })); return Response.json(out, { headers: { 'cache-control': 'no-store' } });
+    const job = at.searchParams.get('only'), id = at.searchParams.get('id') || '', out = [];
+    if (job !== 'photo') { // planphoto and dropphoto: up to 6 saved stories at once. setphoto: one, with the plan and where the picture is
+      const ids = id.split(',').filter(x => /^s\d{10,16}$/.test(x)).slice(0, 6), does = { planphoto: x => planPhoto(x, at.searchParams.get('hint') || ''), dropphoto: dropPhoto, setphoto: x => setPhoto(x, JSON.parse(at.searchParams.get('plan')), at.searchParams.get('url')) }[job]; if (!does) return no('unknown', 400);
+      await Promise.all(ids.map(x => does(x).then(r => out.push({ id: x, ...r }), e => out.push({ id: x, error: e.message })))); return Response.json(out, { headers: { 'cache-control': 'no-store' } });
     }
     const want = { of: at.searchParams.get('of'), show: at.searchParams.get('show') };
-    const notes = {}, p = await realPhoto(want, n => Object.assign(notes, n)); if (at.searchParams.get('see') === 'text') return new Response(JSON.stringify(p).padEnd(120000), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    const notes = {}, p = await realPhoto(want, n => Object.assign(notes, n), request.headers.get('x-vercel-oidc-token') || ''); if (at.searchParams.get('see') === 'text') return new Response(JSON.stringify(p).padEnd(120000), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     if (at.searchParams.has('see') && p.photo) return new Response(Buffer.from(p.photo, 'base64'), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     delete notes.small; return Response.json({ want, ...notes, took: Date.now() - t0, none: p.none, title: p.title, by: p.by, licence: p.licence, bytes: p.photo && p.photo.length * .75 | 0 }, { headers: { 'cache-control': 'no-store' } });
   }
