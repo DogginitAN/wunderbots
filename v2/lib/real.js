@@ -6,8 +6,9 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { files, ready } from './store.js';
 
-// Pictures come from Cloudflare Workers AI. Its free plan covers about 95 a day this size, and past that it refuses instead of charging.
-const CLOUD = process.env.WB_CLOUDFLARE_URL || 'https://api.cloudflare.com', MODEL = process.env.WB_PICTURE_MODEL || '@cf/black-forest-labs/flux-2-klein-4b', TRIES = 3;
+// Pictures come from Cloudflare Workers AI. Its free plan covers about 95 a day from the small model or 7 from the big one, shared, and past that it
+// refuses instead of charging. So the small one goes first, twice, and the big one only gets what the small one could not do.
+const CLOUD = process.env.WB_CLOUDFLARE_URL || 'https://api.cloudflare.com', MODEL = process.env.WB_PICTURE_MODEL || '@cf/black-forest-labs/flux-2-klein-4b', BIGGER = '@cf/black-forest-labs/flux-2-klein-9b', TRIES = 3;
 export const canMake = () => !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_AI_TOKEN);
 const STYLE = 'Realistic documentary photograph, like a still from a television show about how things really work. Real materials, natural colours, bright soft light, landscape framing, the subject large and sharp and clear at a glance to a 5-year-old, calm and friendly. True to life: correct shapes, colours and numbers of parts. No text, labels, arrows, logos, borders, cartoon or drawing. No recognisable faces of people; hands are fine.';
 export const promptOf = show => `${STYLE}\n\nThe picture: ${show}`;
@@ -38,7 +39,7 @@ export async function realPhoto(want, note = () => {}, model) { // naming a mode
   if (!canMake()) return { none: true };
   let bad = '';
   for (let go = 0; go < TRIES; go++) {
-    const data = await make(bad ? `${want.show}. Take special care, because the last try was turned down: ${bad}` : want.show, model); bad = await wrong(want, data); note({ ['try' + (go + 1)]: bad || 'ok' });
+    const data = await make(bad ? `${want.show}. Take special care, because the last try was turned down: ${bad}` : want.show, model || (go === TRIES - 1 ? BIGGER : MODEL)); bad = await wrong(want, data); note({ ['try' + (go + 1)]: bad || 'ok' });
     if (!bad && model) return { photo: data.toString('base64'), made: true };
     if (!bad) { await Promise.resolve(keep(want, data)).catch(e => console.error('picture not kept', e.message)); return { photo: data.toString('base64'), made: true }; }
   }
