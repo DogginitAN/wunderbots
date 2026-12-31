@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 // Add &only=aside&q=...&story=... to have one mid-story question answered.
 // Add &only=shelf to save a made-up story online, read it back and remove it again. That one is free.
 // A story still being written after 48 seconds is cut there, so the answer arrives before callers give up. &secs=20 cuts it sooner.
-// &only=photo&of=...&show=... makes one realistic picture (&see=1 shows it). &only=planphoto&id=S1,S2 plans one for saved stories and changes nothing; &hint=... steers it.
+// &only=photo&of=...&show=... makes one realistic picture (&see=1 shows it, &with=9b tries the bigger model). &only=planphoto&id=S1,S2 plans one for saved stories and changes nothing; &hint=... steers it.
 // &only=setphoto&id=S&plan={after,beat}&url=... puts it in (the story as it first was is kept). &only=dropphoto&id=S takes it out again.
 const saved = async id => { const f = await files.read(`stories/${id}/story.json`); return f && await new Response(f.body).text(); };
 const resave = async (id, story) => { await files.write(`stories/${id}/story.json`, JSON.stringify(story), 'application/json'); await changeShelf(x => ({ ...x, stories: x.stories.map(s => s.id === id ? cardOf(id, story) : s) })); };
@@ -47,7 +47,7 @@ export async function GET(request) {
       await Promise.all(ids.map(x => does(x).then(r => out.push({ id: x, ...r }), e => out.push({ id: x, error: e.message })))); return Response.json(out, { headers: { 'cache-control': 'no-store' } });
     }
     const want = { of: at.searchParams.get('of'), show: at.searchParams.get('show') };
-    const notes = {}, p = await realPhoto(want, n => Object.assign(notes, n)); if (at.searchParams.get('see') === 'text') return new Response(JSON.stringify(p).padEnd(120000), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    const notes = {}, p = await realPhoto(want, n => Object.assign(notes, n), { '4b': '@cf/black-forest-labs/flux-2-klein-4b', '9b': '@cf/black-forest-labs/flux-2-klein-9b' }[at.searchParams.get('with')]); if (at.searchParams.get('see') === 'text') return new Response(JSON.stringify({ ...p, notes, took: Date.now() - t0 }).padEnd(120000), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     if (at.searchParams.has('see') && p.photo) return new Response(Buffer.from(p.photo, 'base64'), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     delete notes.small; return Response.json({ want, ...notes, took: Date.now() - t0, none: p.none, title: p.title, by: p.by, licence: p.licence, bytes: p.photo && p.photo.length * .75 | 0 }, { headers: { 'cache-control': 'no-store' } });
   }

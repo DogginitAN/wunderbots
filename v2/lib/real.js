@@ -16,9 +16,9 @@ const small = data => sharp(data).rotate().resize({ width: 1280, height: 1280, f
 const claude = o => new Anthropic({ maxRetries: 1 }).beta.messages.create({ model: process.env.WB_MODEL || 'claude-opus-5-6', max_tokens: 3000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'low' }, ...o });
 const wordsOf = r => r.content.filter(b => b.type === 'text').map(b => b.text).join('');
 
-async function make(show) {
+async function make(show, model = MODEL) {
   const form = new FormData(); for (const [k, v] of Object.entries({ prompt: promptOf(show), width: 1024, height: 768, seed: Math.floor(Math.random() * 1e9) })) form.append(k, String(v)); // the shape of an iPad screen
-  const r = await fetch(`${CLOUD}/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/${MODEL}`, { method: 'POST', signal: AbortSignal.timeout(45000), headers: { authorization: 'Bearer ' + process.env.CLOUDFLARE_AI_TOKEN }, body: form });
+  const r = await fetch(`${CLOUD}/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/${model}`, { method: 'POST', signal: AbortSignal.timeout(45000), headers: { authorization: 'Bearer ' + process.env.CLOUDFLARE_AI_TOKEN }, body: form });
   if (!r.ok) { const e = new Error(`picture ${r.status} ${(await r.text()).slice(0, 300)}`); e.status = r.status; throw e; }
   const said = await r.json(), art = (said.result || said).image; if (!art) throw new Error('no picture in the answer'); return small(Buffer.from(art, 'base64'));
 }
@@ -33,12 +33,13 @@ async function wrong({ of, show }, data) {
 }
 
 const keep = (want, data) => ready() ? files.write(pathOf(want), JSON.stringify({ photo: data.toString('base64'), made: true }), 'application/json') : null;
-export async function realPhoto(want, note = () => {}) {
-  if (ready()) { const f = await files.read(pathOf(want)).catch(() => null); if (f) { note({ kept: true }); return JSON.parse(await new Response(f.body).text()); } }
+export async function realPhoto(want, note = () => {}, model) { // naming a model is for trying one out: nothing is looked up or kept
+  if (ready() && !model) { const f = await files.read(pathOf(want)).catch(() => null); if (f) { note({ kept: true }); return JSON.parse(await new Response(f.body).text()); } }
   if (!canMake()) return { none: true };
   let bad = '';
   for (let go = 0; go < TRIES; go++) {
-    const data = await make(bad ? `${want.show}. Take special care, because the last try was turned down: ${bad}` : want.show); bad = await wrong(want, data); note({ ['try' + (go + 1)]: bad || 'ok' });
+    const data = await make(bad ? `${want.show}. Take special care, because the last try was turned down: ${bad}` : want.show, model); bad = await wrong(want, data); note({ ['try' + (go + 1)]: bad || 'ok' });
+    if (!bad && model) return { photo: data.toString('base64'), made: true };
     if (!bad) { await Promise.resolve(keep(want, data)).catch(e => console.error('picture not kept', e.message)); return { photo: data.toString('base64'), made: true }; }
   }
   console.error('picture turned down', JSON.stringify(want), bad); return { none: true };
